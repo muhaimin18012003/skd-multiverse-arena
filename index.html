@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>CPNS SKD 2026 - 6-in-1 HOTS Arcade Edition</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Wrapper Utama Potrait (9:16 Mobile Frame di Desktop, Fullscreen di Mobile) -->
+  <div id="app-shell" class="theme-cyber-navy">
+    
+    <!-- TOP BAR: Status API, Statistik Global & Pengaturan -->
+    <header class="top-bar">
+      <div class="brand">
+        <span class="badge-2026">SKD 2026</span>
+        <h1>ARENA HOTS</h1>
+      </div>
+      <div class="top-actions">
+        <button id="btn-stats-global" class="icon-btn" title="Riwayat & Analisis SKD">📊</button>
+        <button id="btn-api-modal" class="icon-btn" title="Pengaturan Gemini AI">🔑</button>
+      </div>
+    </header>
+
+    <!-- SCREEN 1: LOBBY UTAMA (6-IN-1 GAME SELECTOR) -->
+    <main id="screen-lobby" class="screen active">
+      <div class="hero-card">
+        <div class="hero-info">
+          <p class="hero-sub">KepmenPANRB No. 674/2026 (Lampiran F)</p>
+          <h2>Pilih Arena Latihan</h2>
+          <p class="hero-desc">Jawab soal TWK, TIU & TKP HOTS untuk buka bantuan, lanjut nyawa, & naik level unlimited!</p>
+        </div>
+        <div class="api-status-pill" id="api-status-indicator">
+          <span class="dot offline"></span>
+          <span id="api-status-text">Mode Bank Soal Lokal (Klik 🔑 untuk Gemini AI)</span>
+        </div>
+      </div>
+
+      <!-- Filter Kategori Soal Default -->
+      <div class="category-selector">
+        <label>Fokus Soal AI:</label>
+        <div class="cat-pills" id="category-pills">
+          <button class="cat-pill active" data-cat="MIX">CAMPURAN</button>
+          <button class="cat-pill" data-cat="TWK">TWK</button>
+          <button class="cat-pill" data-cat="TIU">TIU</button>
+          <button class="cat-pill" data-cat="TKP">TKP</button>
+        </div>
+      </div>
+
+      <!-- Grid 6 Game -->
+      <div class="game-grid">
+        <!-- Game 1 -->
+        <button class="game-card" data-game="doodle">
+          <div class="game-icon bg-g1">🚀</div>
+          <div class="game-meta">
+            <span class="game-tag">GAME 1 • ARCADE JUMP</span>
+            <h3>SKD Sky Jump</h3>
+            <p>Lompat setinggi mungkin! Jatuh? Jawab soal HOTS untuk lanjut atau skor reset.</p>
+          </div>
+          <div class="game-best">Best: <span id="best-doodle">0</span></div>
+        </button>
+
+        <!-- Game 2 -->
+        <button class="game-card" data-game="woodbolt">
+          <div class="game-icon bg-g2">🔩</div>
+          <div class="game-meta">
+            <span class="game-tag">GAME 2 • UNBOLT PUZZLE</span>
+            <h3>Wood & Bolt Extreme</h3>
+            <p>Lepas semua papan kayu! Lubang ekstra, undo & naik level wajib jawab soal.</p>
+          </div>
+          <div class="game-best">Lv.<span id="best-woodbolt">1</span></div>
+        </button>
+
+        <!-- Game 3 -->
+        <button class="game-card" data-game="maze">
+          <div class="game-icon bg-g3">👾</div>
+          <div class="game-meta">
+            <span class="game-tag">GAME 3 • ANOMALY LABYRINTH</span>
+            <h3>Labirin Anomali</h3>
+            <p>Maze luas & rumit! Tertangkap anomali? Jawab benar = map tetap, salah = map acak ulang.</p>
+          </div>
+          <div class="game-best">Lv.<span id="best-maze">1</span></div>
+        </button>
+
+        <!-- Game 4 -->
+        <button class="game-card" data-game="colorsort">
+          <div class="game-icon bg-g4">🎨</div>
+          <div class="game-meta">
+            <span class="game-tag">GAME 4 • NUT SORTING</span>
+            <h3>Baut Warna-Warni</h3>
+            <p>Susun mur sesuai warna! Petunjuk & tambah tiang baut butuh jawaban SKD.</p>
+          </div>
+          <div class="game-best">Lv.<span id="best-colorsort">1</span></div>
+        </button>
+
+        <!-- Game 5 -->
+        <button class="game-card" data-game="wordfinder">
+          <div class="game-icon bg-g5">🔤</div>
+          <div class="game-meta">
+            <span class="game-tag">GAME 5 • TTS & WORD FINDER</span>
+            <h3>Teka-Teki Nusantara</h3>
+            <p>Cari kata tersembunyi Bahasa Indonesia! Buka 1 huruf bantuan lewat soal HOTS.</p>
+          </div>
+          <div class="game-best">Lv.<span id="best-wordfinder">1</span></div>
+        </button>
+
+        <!-- Game 6 -->
+        <button class="game-card" data-game="pinball">
+          <div class="game-icon bg-g6">🕹️</div>
+          <div class="game-meta">
+            <span class="game-tag">GAME 6 • CYBER PINBALL</span>
+            <h3>Pinball ASN Pro</h3>
+            <p>Kejar skor tertinggi! Bola jatuh? Jawab soal untuk extra ball & ganti arena.</p>
+          </div>
+          <div class="game-best">Best: <span id="best-pinball">0</span></div>
+        </button>
+      </div>
+    </main>
+
+    <!-- SCREEN 2: ARENA BERMAIN AKTIF -->
+    <section id="screen-game" class="screen">
+      <!-- Header Dalam Game -->
+      <div class="game-hud">
+        <button id="btn-exit-game" class="hud-btn danger">✕ Keluar</button>
+        <div class="hud-center">
+          <span id="hud-game-title" class="hud-title">SKD Sky Jump</span>
+          <div class="hud-stats">
+            <span class="pill-stat">Lv: <strong id="hud-level">1</strong></span>
+            <span class="pill-stat">Skor: <strong id="hud-score">0</strong></span>
+            <span class="pill-stat">Best: <strong id="hud-best">0</strong></span>
+          </div>
+        </div>
+        <button id="btn-finish-session" class="hud-btn success">Selesai</button>
+      </div>
+
+      <!-- Toolbar Kustomisasi & Bantuan Dinamis per Game -->
+      <div id="game-toolbar" class="game-toolbar">
+        <!-- Tombol-tombol dinamis di-render oleh JS sesuai game aktif -->
+        <!-- Contoh: Rubah Tema & Struktur (Jawab Soal), Bantuan/Undo/Hint (Jawab Soal) -->
+      </div>
+
+      <!-- Container Utama Canvas / Board DOM -->
+      <div id="game-stage" class="game-stage">
+        <canvas id="game-canvas"></canvas>
+        <div id="dom-board-container" class="dom-board hidden"></div>
+      </div>
+
+      <!-- Kontrol Sentuh Bawah (Untuk Mobile / Touch) -->
+      <div id="touch-controls" class="touch-controls hidden">
+        <!-- Diisi dinamis oleh JS (misal: Kiri/Kanan untuk Doodle/Pinball, D-Pad untuk Maze) -->
+      </div>
+    </section>
+
+    <!-- SCREEN 3: RINGKASAN SETELAH GAME SELESAI (EVALUASI & TRIK RAHASIA) -->
+    <section id="screen-summary" class="screen">
+      <div class="summary-header">
+        <span class="badge-2026">EVALUASI SESI</span>
+        <h2>Hasil Latihan & Pembahasan</h2>
+        <p id="summary-game-subtitle">SKD Sky Jump • Skor Akhir: 0</p>
+      </div>
+
+      <!-- Kartu Statistik Benar / Salah -->
+      <div class="score-cards-row">
+        <div class="stat-box total">
+          <span class="stat-val" id="sum-total">0</span>
+          <span class="stat-lbl">Total Soal</span>
+        </div>
+        <div class="stat-box correct">
+          <span class="stat-val" id="sum-correct">0</span>
+          <span class="stat-lbl">Benar</span>
+        </div>
+        <div class="stat-box wrong">
+          <span class="stat-val" id="sum-wrong">0</span>
+          <span class="stat-lbl">Salah</span>
+        </div>
+        <div class="stat-box accuracy">
+          <span class="stat-val" id="sum-accuracy">0%</span>
+          <span class="stat-lbl">Akurasi</span>
+        </div>
+      </div>
+
+      <!-- Daftar Pembahasan & Trik Rahasia Jawab -->
+      <div class="review-section-title">
+        <h3>🔍 Analisis Pembahasan & Trik Rahasia</h3>
+        <span class="hint-scroll">Scroll ke bawah</span>
+      </div>
+      
+      <div id="review-list" class="review-list">
+        <!-- Item pembahasan di-inject oleh JS -->
+      </div>
+
+      <div class="summary-footer">
+        <button id="btn-play-again" class="btn-primary">Main Lagi</button>
+        <button id="btn-back-lobby" class="btn-secondary">Menu Utama</button>
+      </div>
+    </section>
+
+    <!-- MODAL 1: KUIS SKD CPNS 2026 HOTS (TRIGGERED SAAT JATUH / BANTUAN / NAIK LEVEL) -->
+    <div id="modal-quiz" class="modal-overlay hidden">
+      <div class="modal-card quiz-card">
+        <div class="quiz-header">
+          <span id="quiz-trigger-badge" class="trigger-badge">⚡ NYAWA EKSTRA / LANJUT</span>
+          <div class="quiz-tags">
+            <span id="quiz-type-badge" class="q-badge">TIU • Penalaran Induktif</span>
+            <span id="quiz-source-badge" class="q-source">AI 2026</span>
+          </div>
+        </div>
+
+        <!-- Loading State saat Generate Gemini AI -->
+        <div id="quiz-loading" class="quiz-loading hidden">
+          <div class="spinner"></div>
+          <p>Gemini AI sedang meracik soal HOTS KepmenPANRB 674/2026...</p>
+        </div>
+
+        <!-- Konten Pertanyaan -->
+        <div id="quiz-content">
+          <p id="quiz-question-text" class="quiz-question">Memuat pertanyaan...</p>
+          <div id="quiz-options" class="quiz-options">
+            <!-- Tombol Opsi A, B, C, D, E -->
+          </div>
+        </div>
+
+        <!-- Feedback Instan Sebelum Kembali ke Game -->
+        <div id="quiz-instant-feedback" class="quiz-feedback hidden">
+          <div id="feedback-status-banner" class="fb-banner">✅ JAWABAN BENAR!</div>
+          <div class="fb-trick-box">
+            <strong>💡 Trik Rahasia Cepat:</strong>
+            <p id="feedback-trick-text"></p>
+          </div>
+          <div class="fb-explain-box">
+            <strong>📖 Pembahasan Lengkap:</strong>
+            <p id="feedback-explain-text"></p>
+          </div>
+          <button id="btn-quiz-continue" class="btn-primary full-width">Lanjutkan ke Game ➔</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL 2: PENGATURAN GEMINI API KEY -->
+    <div id="modal-api" class="modal-overlay hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <h3>🔑 Konfigurasi Gemini AI</h3>
+          <button id="btn-close-api" class="close-x">✕</button>
+        </div>
+        <p class="modal-desc">
+          Masukkan Google Gemini API Key untuk mengaktifkan <strong>Soal Unlimited Auto-Generate</strong> sesuai kisi-kisi terbaru <strong>KepmenPANRB No. 674/2026</strong>.
+        </p>
+        
+        <div class="form-group">
+          <label for="input-gemini-key">Gemini API Key</label>
+          <input type="password" id="input-gemini-key" placeholder="AIzaSy..." autocomplete="off" />
+        </div>
+
+        <div class="form-group">
+          <label for="select-gemini-model">Model Gemini (Auto Fallback Aktif)</label>
+          <select id="select-gemini-model">
+            <option value="gemini-3.5-flash">Gemini 3.5 Flash (Tercepat & Rekomendasi)</option>
+            <option value="gemini-3.5-pro">Gemini 3.5 Pro (Analisis HOTS Mendalam)</option>
+            <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (Ringan & Hemat Kuota)</option>
+            <option value="gemini-2.5-flash">Gemini 2.5 Flash (Cadangan Stabil)</option>
+          </select>
+        </div>
+
+        <div class="api-note">
+          ℹ️ API Key disimpan aman di <code>localStorage</code> browser Anda dan tidak dikirim ke server pihak ketiga mana pun selain API resmi Google. Tanpa API Key, game tetap berjalan menggunakan Bank Soal HOTS 2026 bawaan.
+        </div>
+
+        <div class="modal-actions">
+          <button id="btn-clear-api" class="btn-danger-outline">Hapus Key</button>
+          <button id="btn-save-api" class="btn-primary">Simpan & Aktifkan</button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- SCRIPT MODULAR -->
+  <script src="ai-quiz.js"></script>
+  <script src="games/game1-doodle.js"></script>
+  <script src="games/game2-woodbolt.js"></script>
+  <script src="games/game3-maze.js"></script>
+  <script src="games/game4-colorsort.js"></script>
+  <script src="games/game5-wordfinder.js"></script>
+  <script src="games/game6-pinball.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
