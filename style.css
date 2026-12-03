@@ -1142,3 +1142,23 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+/* ====== KUNCI ANTI COPY-PASTE & LONG-PRESS MENU DI HP ====== */
+html, body, #app-shell, button, canvas, .touch-controls, .ctrl-btn, .tool-btn {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  -ms-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none; /* Kunci khusus iPhone/Safari agar pop-up Copy tidak muncul */
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-controls, .ctrl-btn, #game-canvas {
+  touch-action: none; /* Cegah zoom & scroll saat tombol arah ditahan lama */
+}
+
+/* Tetap izinkan copy-paste khusus di kolom input API Key */
+input, textarea, select {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
