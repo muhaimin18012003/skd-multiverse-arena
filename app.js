@@ -569,6 +569,21 @@
        refreshLobbyBestBadges();
        applyTheme(0);
        initStageResizeWatcher();
+        // Kunci menu tahan lama (contextmenu / blok teks) khusus di layar arena game
+    const gameScreen = document.getElementById('screen-game');
+    if (gameScreen) {
+      gameScreen.addEventListener('contextmenu', function (e) {
+        e.preventDefault();
+      });
+      gameScreen.addEventListener('selectstart', function (e) {
+        e.preventDefault();
+      });
+    }
+
+    // Cegah pinch-zoom tak sengaja saat bermain di iOS Safari
+    document.addEventListener('gesturestart', function (e) {
+      e.preventDefault();
+    });
    
        const catPills = document.querySelectorAll('#category-pills .cat-pill');
        catPills.forEach(function (pill) {
