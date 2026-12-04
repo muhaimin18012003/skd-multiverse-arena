@@ -1,9 +1,11 @@
 /* =========================================================
-   GAME 6: PINBALL ASN PRO — NEON VECTOR EDITION (UNLIMITED)
-   FIXED:
-   - Lengan flipper diperpanjang dinamis & celah tengah dipersempit
-   - Rel samping mengalirkan bola mulus langsung ke lengan flipper
-   - Anti-oversize + dukungan onResize & Auto-Save Level
+   GAME 6: PINBALL ASN PRO — PROCEDURAL NEON VECTOR EDITION
+   UPDATED:
+   - 100% Procedural Auto-Generate Unlimited Tables (Seeded)
+   - Validasi jarak (clearance) otomatis agar bola bebas macet
+   - Palet neon unlimited + nama meja prosedural unik
+   - Flipper panjang & celah tengah sempit (anti mudah jatuh)
+   - Auto-Save Level & dukungan onResize tanpa mereset meja
    - Bola jatuh -> Jawab soal SKD (Extra Ball / Reset Skor)
    ========================================================= */
 
@@ -17,12 +19,13 @@ window.GameModules.pinball = function (app) {
   let isDestroyed = false;
   let isHandlingDrain = false;
 
-  // State Skor, Level & Pengali
+  // State Skor, Level, Seed Meja & Pengali
   let level = 1;
   let score = 0;
   let multiplier = 1;
-  let structureVariant = 0;
-  let neonPaletteIdx = 0;
+  let tableSeed = 1;
+  let tableName = 'Vector Prime';
+  let currentPalette = null;
   let pulseTime = 0;
   let stuckTimer = 0;
   let screenFlash = 0;
@@ -32,8 +35,8 @@ window.GameModules.pinball = function (app) {
   const MAX_SPEED = 960;
   const SUB_STEPS = 6;
 
-  // Palet Warna Vektor Neon
-  const NEON_PALETTES = [
+  // 5 Palet Vektor Neon Kurasi + Generator HSL Unlimited
+  const BASE_NEON_PALETTES = [
     {
       name: 'Vector Classic',
       wall: '#3b82f6',
@@ -96,6 +99,15 @@ window.GameModules.pinball = function (app) {
     }
   ];
 
+  const TABLE_PREFIXES = [
+    'Vector', 'Quantum', 'Hyper', 'Cyber', 'Plasma',
+    'Neon', 'Pulse', 'Nova', 'Astro', 'Volt', 'Prism', 'Omega'
+  ];
+  const TABLE_SUFFIXES = [
+    'Orbit', 'Matrix', 'Vortex', 'Reactor', 'Nexus',
+    'Core', 'Spire', 'Grid', 'Array', 'Pulse', 'Helix', 'Ring'
+  ];
+
   // Dimensi Meja
   let laneW = 26;
   let laneWallX = 0;
@@ -136,15 +148,58 @@ window.GameModules.pinball = function (app) {
   const activeTouches = new Map();
 
   // =========================================================
-  // KONSTRUKTOR STRUKTUR MEJA NEON VECTOR (FLIPPER PANJANG)
+  // SEEDED PRNG & GENERATOR PALET NEON UNLIMITED
   // =========================================================
-  function buildTable(targetLevel, variantOverride, keepBallPos) {
-    level = targetLevel;
-    if (typeof variantOverride === 'number') {
-      structureVariant = ((variantOverride % 4) + 4) % 4;
-    } else {
-      structureVariant = (level - 1) % 4;
+  function createRng(seedVal) {
+    let s = (seedVal >>> 0) || 1;
+    return function () {
+      s = (s + 0x6d2b79f5) >>> 0;
+      let t = Math.imul(s ^ (s >>> 15), 1 | s);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeNewSeed() {
+    return Math.floor(Math.random() * 9999999) + 1;
+  }
+
+  function buildProceduralPalette(rng) {
+    // 50% pakai palet kurasi tajam, 50% racik palet neon HSL baru unlimited
+    if (rng() < 0.5) {
+      return BASE_NEON_PALETTES[Math.floor(rng() * BASE_NEON_PALETTES.length)];
     }
+    const baseHue = Math.floor(rng() * 360);
+    const hsl = function (offset, sat, light) {
+      return 'hsl(' + ((baseHue + offset) % 360) + ', ' + sat + '%, ' + light + '%)';
+    };
+    return {
+      name: 'Neon Spectrum #' + baseHue,
+      wall: hsl(0, 92, 60),
+      wallAlt: hsl(145, 92, 58),
+      cyan: hsl(185, 95, 62),
+      flipper: hsl(110, 90, 56),
+      bumper1: hsl(25, 95, 58),
+      bumper2: hsl(285, 92, 64),
+      bumper3: hsl(195, 95, 58),
+      gold: '#facc15',
+      ball: '#f8fafc'
+    };
+  }
+
+  // =========================================================
+  // GENERATOR MEJA PINBALL PROSEDURAL 100% ACAK & ANTI-MACET
+  // =========================================================
+  function buildTable(targetLevel, seedOverride, keepBallState) {
+    level = targetLevel;
+    tableSeed = typeof seedOverride === 'number' ? seedOverride : makeNewSeed();
+
+    const rng = createRng(tableSeed);
+    currentPalette = buildProceduralPalette(rng);
+
+    const pref = TABLE_PREFIXES[Math.floor(rng() * TABLE_PREFIXES.length)];
+    const suff = TABLE_SUFFIXES[Math.floor(rng() * TABLE_SUFFIXES.length)];
+    tableName = pref + ' ' + suff;
 
     laneW = Math.max(24, Math.min(28, width * 0.08));
     laneWallX = width - laneW;
@@ -162,9 +217,9 @@ window.GameModules.pinball = function (app) {
     centerRing = null;
 
     const topY = 26;
-    const archStartY = Math.min(110, height * 0.21);
+    const archStartY = Math.min(108, height * 0.2);
 
-    // 1. Lengkungan Kubah Atas
+    // 1. Lengkungan Kubah Atas (Smooth Vector Arch)
     const archSegments = 20;
     const archCx = width / 2;
     const archRx = width / 2 - 4;
@@ -194,18 +249,15 @@ window.GameModules.pinball = function (app) {
     const rightPivotX = playW * 0.79;
     const pivotDist = rightPivotX - leftPivotX;
 
-    // Celah terbuka bersih saat diam = ~2.75 * radius bola (~1.38x diameter bola)
-    // Saat diayun naik melewati sudut 0°, kedua ujung hampir bertemu sehingga bola mudah ditangkis!
     const clearGapAtRest = ball.r * 2.75;
     const centerToCenterTipGap = clearGapAtRest + flipperRadius * 2;
     const flipLen = Math.max(54, ((pivotDist - centerToCenterTipGap) / 2) / Math.cos(restAngle));
 
-    // Dinding luar kiri & kanan
+    // Dinding luar kiri, kanan & jalur peluncur
     walls.push({ x1: 4, y1: archStartY, x2: 4, y2: drainSlopeY, colorKey: 'wall', bounce: 0.72, isGate: false });
     walls.push({ x1: width - 4, y1: archStartY, x2: width - 4, y2: height - 10, colorKey: 'wallAlt', bounce: 0.7, isGate: false });
     walls.push({ x1: laneWallX, y1: height - 10, x2: width - 4, y2: height - 10, colorKey: 'wallAlt', bounce: 0.4, isGate: false });
 
-    // Dinding pemisah jalur peluncur kanan
     const laneTopY = archStartY + 12;
     walls.push({ x1: laneWallX, y1: laneTopY, x2: laneWallX, y2: height - 10, colorKey: 'wallAlt', bounce: 0.74, isGate: false });
 
@@ -220,11 +272,10 @@ window.GameModules.pinball = function (app) {
       isGate: true
     });
 
-    // 3. Rel Corong Bawah (Menyatu rapat ke poros flipper agar bola mengalir mulus)
+    // 3. Rel Corong Bawah & Saluran Inlane
     walls.push({ x1: 4, y1: drainSlopeY, x2: leftPivotX, y2: flipperY, colorKey: 'wall', bounce: 0.55, isGate: false });
     walls.push({ x1: laneWallX, y1: drainSlopeY, x2: rightPivotX, y2: flipperY, colorKey: 'wall', bounce: 0.55, isGate: false });
 
-    // Pembatas saluran samping (cukup lebar agar bola tidak pernah tersangkut)
     const sideCh = Math.max(22, ball.r * 3.1);
     const inlaneXLeft = 4 + sideCh;
     const inlaneXRight = laneWallX - sideCh;
@@ -235,13 +286,13 @@ window.GameModules.pinball = function (app) {
     walls.push({ x1: inlaneXRight, y1: drainSlopeY - 54, x2: inlaneXRight, y2: drainSlopeY - 12, colorKey: 'wall', bounce: 0.65, isGate: false });
     walls.push({ x1: inlaneXRight, y1: drainSlopeY - 12, x2: rightPivotX + 2, y2: flipperY - 10, colorKey: 'wall', bounce: 0.52, isGate: false });
 
-    // Rollover di saluran kiri & kanan bawah
-    rollovers.push({ x: 4 + sideCh / 2, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: '#22d3ee', points: 120 });
-    rollovers.push({ x: inlaneXLeft + 10, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: '#22d3ee', points: 120 });
-    rollovers.push({ x: laneWallX - sideCh / 2, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: '#22d3ee', points: 120 });
-    rollovers.push({ x: inlaneXRight - 10, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: '#22d3ee', points: 120 });
+    // Rollover saluran samping bawah
+    rollovers.push({ x: 4 + sideCh / 2, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: currentPalette.cyan, points: 120 });
+    rollovers.push({ x: inlaneXLeft + 10, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: currentPalette.cyan, points: 120 });
+    rollovers.push({ x: laneWallX - sideCh / 2, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: currentPalette.cyan, points: 120 });
+    rollovers.push({ x: inlaneXRight - 10, y: drainSlopeY - 26, r: 5.5, lit: false, group: 'side', color: currentPalette.cyan, points: 120 });
 
-    // 4. Slingshot Segitiga Neon di Atas Flipper
+    // 4. Slingshot Segitiga Neon
     const slTopY = drainSlopeY - 76;
     const slBotY = drainSlopeY - 24;
     const slLeftOuter = inlaneXLeft + 14;
@@ -268,7 +319,7 @@ window.GameModules.pinball = function (app) {
       );
     }
 
-    // 5. Sepasang Flipper Panjang Neon Hijau
+    // 5. Sepasang Flipper Panjang Neon
     leftFlipper = {
       side: 'left',
       px: leftPivotX,
@@ -292,86 +343,224 @@ window.GameModules.pinball = function (app) {
       omega: 0
     };
 
-    // 6. Baris Rollover Atas O|O|O|O
-    const roCount = 4;
-    const roStartX = playW * 0.42;
-    const roStep = Math.min(28, (playW * 0.48) / roCount);
-    const roY = topY + 48;
+    // =========================================================
+    // ZONA PROSEDURAL TENGAH & ATAS (UNLIMITED AUTO-GENERATE)
+    // =========================================================
+    // A. Rollover Atas Prosedural (3 sampai 5 jalur O|O|O...)
+    const roCount = 3 + Math.floor(rng() * 3); // 3, 4, atau 5
+    const roSpan = Math.min(playW * 0.56, roCount * 29);
+    const roStep = roSpan / roCount;
+    const roAlignOffset = (rng() - 0.5) * (playW * 0.16);
+    const roStartX = Math.max(playW * 0.22, Math.min(playW * 0.78 - roSpan, (playW - roSpan) / 2 + roAlignOffset)) + roStep / 2;
+    const roY = topY + 46 + rng() * 8;
+
     for (let i = 0; i < roCount; i++) {
       const rx = roStartX + i * roStep;
-      rollovers.push({ x: rx, y: roY, r: 6.5, lit: false, group: 'top', color: '#22d3ee', points: 180 });
+      rollovers.push({ x: rx, y: roY, r: 6.2, lit: false, group: 'top', color: currentPalette.cyan, points: 180 });
       if (i < roCount - 1) {
         const divX = rx + roStep / 2;
-        walls.push({ x1: divX, y1: roY - 11, x2: divX, y2: roY + 11, colorKey: 'cyan', bounce: 0.72, isGate: false });
+        walls.push({ x1: divX, y1: roY - 10, x2: divX, y2: roY + 10, colorKey: 'cyan', bounce: 0.72, isGate: false });
       }
     }
 
-    // 7. Variasi Struktur Arena (4 Pola Vektor)
+    // Batas Zona Aman Rintangan Tengah (tidak menabrak rollover atas maupun slingshot bawah)
+    const zoneTop = roY + 42;
+    const zoneBot = slTopY - 34;
+    const zoneLeft = Math.max(36, playW * 0.15);
+    const zoneRight = Math.min(playW - 36, playW * 0.85);
     const midX = playW * 0.5;
-    const midY = height * 0.46;
+    const zoneH = Math.max(120, zoneBot - zoneTop);
 
-    if (structureVariant === 0) {
-      // STRUKTUR 0: VECTOR SOLAR ORBIT
-      orbitRings = [
-        { cx: midX, cy: midY + 14, r: playW * 0.34, color: '#a855f7' },
-        { cx: midX, cy: midY + 14, r: playW * 0.26, color: '#22c55e' },
-        { cx: midX, cy: midY + 14, r: playW * 0.19, color: '#ef4444' },
-        { cx: midX, cy: midY + 14, r: playW * 0.12, color: '#0ea5e9' }
-      ];
-      bumpers.push({ x: midX, y: midY + 14, r: 16, colorKey: 'gold', points: 350, flash: 0, kick: 520 });
-      bumpers.push({ x: playW * 0.64, y: height * 0.27, r: 13, colorKey: 'bumper3', points: 250, flash: 0, kick: 470 });
-      bumpers.push({ x: playW * 0.80, y: height * 0.27, r: 13, colorKey: 'bumper3', points: 250, flash: 0, kick: 470 });
-      bumpers.push({ x: playW * 0.72, y: height * 0.35, r: 13, colorKey: 'bumper1', points: 300, flash: 0, kick: 490 });
-      bumpers.push({ x: playW * 0.22, y: height * 0.24, r: 15, colorKey: 'bumper2', points: 300, flash: 0, kick: 480 });
-      addCenterMultiplierRing(midX, midY + 14, playW * 0.27);
-    } else if (structureVariant === 1) {
-      // STRUKTUR 1: VECTOR CLASSIC MATRIX
-      bumpers.push({ x: playW * 0.24, y: height * 0.26, r: 15, colorKey: 'bumper2', points: 320, flash: 0, kick: 490 });
-      bumpers.push({ x: playW * 0.36, y: height * 0.35, r: 16, colorKey: 'bumper1', points: 280, flash: 0, kick: 510 });
-      bumpers.push({ x: playW * 0.68, y: height * 0.33, r: 16, colorKey: 'bumper1', points: 280, flash: 0, kick: 510 });
-      bumpers.push({ x: playW * 0.52, y: height * 0.43, r: 15, colorKey: 'bumper3', points: 350, flash: 0, kick: 520 });
-      addCenterMultiplierRing(midX, height * 0.58, 32);
-    } else if (structureVariant === 2) {
-      // STRUKTUR 2: CYBER DIAMOND GAUNTLET
-      bumpers.push({ x: midX, y: height * 0.25, r: 15, colorKey: 'bumper2', points: 350, flash: 0, kick: 510 });
-      bumpers.push({ x: playW * 0.26, y: height * 0.37, r: 15, colorKey: 'bumper1', points: 300, flash: 0, kick: 500 });
-      bumpers.push({ x: playW * 0.74, y: height * 0.37, r: 15, colorKey: 'bumper1', points: 300, flash: 0, kick: 500 });
-      bumpers.push({ x: midX, y: height * 0.48, r: 15, colorKey: 'gold', points: 400, flash: 0, kick: 540 });
-      walls.push({ x1: playW * 0.16, y1: height * 0.21, x2: playW * 0.30, y2: height * 0.27, colorKey: 'cyan', bounce: 0.9, isGate: false });
-      walls.push({ x1: playW * 0.84, y1: height * 0.21, x2: playW * 0.70, y2: height * 0.27, colorKey: 'cyan', bounce: 0.9, isGate: false });
-      addCenterMultiplierRing(midX, height * 0.60, 28);
-    } else {
-      // STRUKTUR 3: HYPER NOVA CLUSTER
-      orbitRings = [
-        { cx: midX, cy: height * 0.36, r: playW * 0.30, color: '#22d3ee' },
-        { cx: midX, cy: height * 0.36, r: playW * 0.17, color: '#f43f5e' }
-      ];
-      bumpers.push({ x: playW * 0.24, y: height * 0.29, r: 14, colorKey: 'bumper3', points: 300, flash: 0, kick: 490 });
-      bumpers.push({ x: playW * 0.76, y: height * 0.29, r: 14, colorKey: 'bumper3', points: 300, flash: 0, kick: 490 });
-      bumpers.push({ x: midX, y: height * 0.36, r: 17, colorKey: 'bumper2', points: 420, flash: 0, kick: 550 });
-      bumpers.push({ x: playW * 0.32, y: height * 0.46, r: 13, colorKey: 'bumper1', points: 280, flash: 0, kick: 480 });
-      bumpers.push({ x: playW * 0.68, y: height * 0.46, r: 13, colorKey: 'bumper1', points: 280, flash: 0, kick: 480 });
-      addCenterMultiplierRing(midX, height * 0.60, 27);
+    // B. Cincin Pengali Tengah + Dekorasi Orbit Vektor Prosedural
+    const ringDotCount = 5 + Math.floor(rng() * 3); // 5, 6, atau 7 lampu warna
+    const ringYRatio = 0.35 + rng() * 0.42; // bisa di tengah atas, tengah, atau tengah bawah
+    const ringCy = zoneTop + zoneH * ringYRatio;
+    const ringOuterR = Math.min(playW * 0.24, 28 + rng() * 14);
+    addCenterMultiplierRing(midX, ringCy, ringOuterR, ringDotCount);
+
+    const orbitStyle = Math.floor(rng() * 3); // 0: Konsentris, 1: Cincin Kembar, 2: Minimalis
+    const orbitColors = ['#a855f7', '#22c55e', '#ef4444', '#0ea5e9', '#facc15', '#ec4899'];
+    if (orbitStyle === 0) {
+      const ringCount = 2 + Math.floor(rng() * 3);
+      for (let k = 0; k < ringCount; k++) {
+        orbitRings.push({
+          cx: midX,
+          cy: ringCy,
+          r: ringOuterR * (0.65 + k * 0.36),
+          color: orbitColors[Math.floor(rng() * orbitColors.length)]
+        });
+      }
+    } else if (orbitStyle === 1) {
+      const sideR = playW * (0.14 + rng() * 0.06);
+      const sideY = zoneTop + zoneH * (0.25 + rng() * 0.2);
+      orbitRings.push({ cx: playW * 0.28, cy: sideY, r: sideR, color: currentPalette.cyan });
+      orbitRings.push({ cx: playW * 0.72, cy: sideY, r: sideR, color: currentPalette.wallAlt });
     }
 
-    // 8. Drop Targets Neon Samping
-    const dtY1 = height * 0.41;
-    dropTargets.push({ x1: 8, y1: dtY1, x2: 8, y2: dtY1 + 24, hit: false, color: '#22c55e', flash: 0 });
-    dropTargets.push({ x1: 8, y1: dtY1 + 32, x2: 8, y2: dtY1 + 56, hit: false, color: '#ef4444', flash: 0 });
-    dropTargets.push({ x1: laneWallX - 4, y1: dtY1, x2: laneWallX - 4, y2: dtY1 + 24, hit: false, color: '#22c55e', flash: 0 });
-    dropTargets.push({ x1: laneWallX - 4, y1: dtY1 + 32, x2: laneWallX - 4, y2: dtY1 + 56, hit: false, color: '#ef4444', flash: 0 });
+    // C. Penempatan Bumper Prosedural dengan Validasi Jarak Ketat (Anti Terjepit)
+    const isSymmetric = rng() < 0.68;
+    const bumperColorKeys = ['bumper1', 'bumper2', 'bumper3', 'gold'];
+    const targetBumpers = Math.min(7, 4 + Math.floor(rng() * 3) + Math.floor(level / 4));
+    const minClearance = ball.r * 3.7; // Ruang lega agar bola pasti bisa lewat di antara 2 bumper
 
-    if (!keepBallPos) {
+    function isBumperSpotValid(bx, by, br) {
+      if (bx - br < zoneLeft || bx + br > zoneRight || by - br < zoneTop || by + br > zoneBot) {
+        return false;
+      }
+      for (let i = 0; i < bumpers.length; i++) {
+        const other = bumpers[i];
+        if (Math.hypot(bx - other.x, by - other.y) < br + other.r + minClearance) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    function pushBumper(bx, by, br, cKey, pts) {
+      bumpers.push({
+        x: bx,
+        y: by,
+        r: br,
+        colorKey: cKey,
+        points: pts,
+        flash: 0,
+        kick: 470 + Math.floor(rng() * 85) + Math.min(60, (level - 1) * 8)
+      });
+    }
+
+    // 60% kesempatan menempatkan Mega Bumper di pusat cincin orbit
+    if (rng() < 0.6 && ringOuterR >= 30) {
+      const coreR = 14 + Math.floor(rng() * 4);
+      if (isBumperSpotValid(midX, ringCy, coreR)) {
+        pushBumper(midX, ringCy, coreR, 'gold', 380);
+      }
+    }
+
+    let attempts = 0;
+    while (bumpers.length < targetBumpers && attempts < 140) {
+      attempts++;
+      const br = 12 + Math.floor(rng() * 6); // radius 12..17
+      const cKey = bumperColorKeys[Math.floor(rng() * bumperColorKeys.length)];
+      const pts = cKey === 'gold' ? 360 : 240 + Math.floor(rng() * 4) * 30;
+
+      if (isSymmetric && bumpers.length + 2 <= targetBumpers && rng() < 0.78) {
+        // Pasangan bumper simetris kiri & kanan
+        const offsetX = br + minClearance * 0.55 + rng() * Math.max(10, midX - zoneLeft - br - minClearance * 0.55);
+        const by = zoneTop + br + rng() * Math.max(10, zoneH - br * 2);
+        const lx = midX - offsetX;
+        const rx = midX + offsetX;
+
+        if (isBumperSpotValid(lx, by, br) && isBumperSpotValid(rx, by, br)) {
+          pushBumper(lx, by, br, cKey, pts);
+          pushBumper(rx, by, br, cKey, pts);
+        }
+      } else {
+        // Bumper tunggal di tengah atau posisi asimetris
+        const bx = isSymmetric && rng() < 0.5 ? midX : zoneLeft + br + rng() * Math.max(10, zoneRight - zoneLeft - br * 2);
+        const by = zoneTop + br + rng() * Math.max(10, zoneH - br * 2);
+        if (isBumperSpotValid(bx, by, br)) {
+          pushBumper(bx, by, br, cKey, pts);
+        }
+      }
+    }
+
+    // D. Deflektor Miring Neon Prosedural (0 sampai 2 pasang, selalu bersudut miring anti-jebak)
+    const wantDeflectors = rng() < 0.75;
+    if (wantDeflectors) {
+      const defPairs = rng() < 0.5 ? 1 : 2;
+      for (let d = 0; d < defPairs; d++) {
+        for (let tries = 0; tries < 25; tries++) {
+          const dy1 = zoneTop + 14 + rng() * (zoneH * 0.55);
+          const len = 24 + rng() * 18;
+          const angle = 0.42 + rng() * 0.45; // Miring ke bawah 24°–50° agar bola selalu meluncur
+          const lx1 = zoneLeft - 6 + rng() * 24;
+          const lx2 = lx1 + Math.cos(angle) * len;
+          const ly2 = dy1 + Math.sin(angle) * len;
+
+          const rx1 = playW - lx1;
+          const rx2 = playW - lx2;
+
+          if (lx2 >= midX - 24) continue;
+
+          if (isSegmentClearOfBumpers(lx1, dy1, lx2, ly2) && isSegmentClearOfBumpers(rx1, dy1, rx2, ly2)) {
+            const defCol = rng() < 0.5 ? 'cyan' : 'wallAlt';
+            walls.push({ x1: lx1, y1: dy1, x2: lx2, y2: ly2, colorKey: defCol, bounce: 0.94, isGate: false });
+            walls.push({ x1: rx1, y1: dy1, x2: rx2, y2: ly2, colorKey: defCol, bounce: 0.94, isGate: false });
+            break;
+          }
+        }
+      }
+    }
+
+    // E. Drop Targets Samping Prosedural (2 sampai 3 target per sisi)
+    const dtPerSide = rng() < 0.55 ? 2 : 3;
+    const dtLen = dtPerSide === 3 ? 19 : 24;
+    const dtGap = 8;
+    const totalDtH = dtPerSide * dtLen + (dtPerSide - 1) * dtGap;
+    const dtStartY = zoneTop + Math.max(12, rng() * Math.max(12, zoneH - totalDtH - 12));
+    const dtColors = ['#22c55e', '#ef4444', '#facc15', '#22d3ee'];
+
+    for (let k = 0; k < dtPerSide; k++) {
+      const yA = dtStartY + k * (dtLen + dtGap);
+      const yB = yA + dtLen;
+      const col = dtColors[k % dtColors.length];
+      dropTargets.push({ x1: 8, y1: yA, x2: 8, y2: yB, hit: false, color: col, flash: 0 });
+      dropTargets.push({ x1: laneWallX - 4, y1: yA, x2: laneWallX - 4, y2: yB, hit: false, color: col, flash: 0 });
+    }
+
+    // F. Bonus Rollover Koridor Tengah (1–2 titik bonus acak di ruang kosong)
+    const bonusRolloverCount = 1 + Math.floor(rng() * 2);
+    for (let b = 0; b < bonusRolloverCount; b++) {
+      for (let tries = 0; tries < 20; tries++) {
+        const bx = zoneLeft + 24 + rng() * Math.max(10, zoneRight - zoneLeft - 48);
+        const by = zoneTop + 18 + rng() * Math.max(10, zoneH - 36);
+        let clear = true;
+        for (let i = 0; i < bumpers.length; i++) {
+          if (Math.hypot(bx - bumpers[i].x, by - bumpers[i].y) < bumpers[i].r + 18) {
+            clear = false;
+            break;
+          }
+        }
+        if (clear) {
+          rollovers.push({ x: bx, y: by, r: 5.8, lit: false, group: 'bonus', color: currentPalette.gold, points: 250 });
+          break;
+        }
+      }
+    }
+
+    if (!keepBallState) {
       resetBallToPlunger();
       app.updateHUD({ level: level, score: score });
       setupToolbar();
-
-      const variantNames = ['Solar Orbit', 'Classic Matrix', 'Cyber Diamond', 'Hyper Nova'];
-      const pName = NEON_PALETTES[neonPaletteIdx].name;
-      app.toast('🕹️ Lv.' + level + ' • ' + variantNames[structureVariant] + ' (' + pName + ')');
+      app.toast('🕹️ Lv.' + level + ' • ' + tableName + ' (' + bumpers.length + ' Bumper)');
     } else if (ball.inLane) {
       resetBallToPlunger();
+    } else {
+      // Pastikan bola tetap di dalam batas kanvas setelah resize
+      ball.x = Math.max(ball.r + 8, Math.min(laneWallX - ball.r - 8, ball.x));
+      ball.y = Math.max(ball.r + 28, Math.min(height - 60, ball.y));
     }
+  }
+
+  function isSegmentClearOfBumpers(x1, y1, x2, y2) {
+    const safeGap = ball.r * 3.4;
+    for (let i = 0; i < bumpers.length; i++) {
+      const bm = bumpers[i];
+      const cp = closestPointOnSegment(bm.x, bm.y, x1, y1, x2, y2);
+      if (Math.hypot(bm.x - cp.x, bm.y - cp.y) < bm.r + safeGap) {
+        return false;
+      }
+    }
+    for (let j = 0; j < walls.length; j++) {
+      const w = walls[j];
+      const midX = (x1 + x2) / 2;
+      const midY = (y1 + y2) / 2;
+      const cpW = closestPointOnSegment(midX, midY, w.x1, w.y1, w.x2, w.y2);
+      if (Math.hypot(midX - cpW.x, midY - cpW.y) < ball.r * 2.5) {
+        return false;
+      }
+    }
+    return true;
   }
 
   function addSlingshot(x1, y1, x2, y2, x3, y3, activeFace) {
@@ -399,19 +588,20 @@ window.GameModules.pinball = function (app) {
     });
   }
 
-  function addCenterMultiplierRing(cx, cy, r) {
-    const dotColors = ['#ef4444', '#facc15', '#22c55e', '#22d3ee', '#3b82f6', '#d946ef'];
+  function addCenterMultiplierRing(cx, cy, r, dotCount) {
+    const dotColors = ['#ef4444', '#facc15', '#22c55e', '#22d3ee', '#3b82f6', '#d946ef', '#fb923c'];
     const dots = [];
-    for (let i = 0; i < 6; i++) {
-      const ang = -Math.PI / 2 + (i / 6) * Math.PI * 2;
+    const total = dotCount || 6;
+    for (let i = 0; i < total; i++) {
+      const ang = -Math.PI / 2 + (i / total) * Math.PI * 2;
       dots.push({
         x: cx + Math.cos(ang) * r,
         y: cy + Math.sin(ang) * r,
-        color: dotColors[i],
+        color: dotColors[i % dotColors.length],
         lit: false
       });
     }
-    centerRing = { cx: cx, cy: cy, r: r * 0.52, dots: dots };
+    centerRing = { cx: cx, cy: cy, r: r * 0.54, dots: dots };
   }
 
   function resetBallToPlunger() {
@@ -431,7 +621,7 @@ window.GameModules.pinball = function (app) {
     const p = Math.max(0.65, Math.min(1, powerRatio));
     ball.vy = -(plunger.maxPower * p + Math.random() * 45);
     ball.vx = -(15 + Math.random() * 20);
-    spawnParticles(ball.x, ball.y + ball.r, '#22d3ee', 14);
+    spawnParticles(ball.x, ball.y + ball.r, currentPalette.cyan, 14);
   }
 
   // =========================================================
@@ -595,17 +785,16 @@ window.GameModules.pinball = function (app) {
         ball.vy += impulse * ny;
 
         if (isSwingingUp) {
-          // Tendangan kuat ke atas proporsional dengan titik kontak di lengan flipper
           const leverBonus = 140 + cp.t * 130;
           ball.vy -= leverBonus;
-          spawnParticles(cp.x, cp.y, '#22c55e', 7);
+          spawnParticles(cp.x, cp.y, currentPalette.flipper, 7);
         }
       }
     }
   }
 
   function stepPhysics(subDt) {
-    const pal = NEON_PALETTES[neonPaletteIdx];
+    const pal = currentPalette;
 
     updateFlipper(leftFlipper, controls.left, subDt);
     updateFlipper(rightFlipper, controls.right, subDt);
@@ -627,7 +816,7 @@ window.GameModules.pinball = function (app) {
       ball.inLane = false;
     }
 
-    // 1. Dinding & Slingshot
+    // 1. Dinding, Deflektor & Slingshot
     for (let i = 0; i < walls.length; i++) {
       const w = walls[i];
       if (w.isGate && ball.inLane) continue;
@@ -658,7 +847,7 @@ window.GameModules.pinball = function (app) {
         });
         if (allHit) {
           multiplier = Math.min(10, multiplier + 1);
-          addScore(600, playW / 2, height * 0.45, pal.gold);
+          addScore(650, playW / 2, height * 0.45, pal.gold);
           screenFlash = 0.6;
           app.toast('⚡ TARGET CLEAR! Pengali Skor ' + multiplier + 'x!');
           dropTargets.forEach(function (d) {
@@ -697,7 +886,7 @@ window.GameModules.pinball = function (app) {
     collideBallWithFlipper(leftFlipper);
     collideBallWithFlipper(rightFlipper);
 
-    // 5. Rollovers
+    // 5. Rollovers Atas, Samping & Bonus Koridor
     for (let i = 0; i < rollovers.length; i++) {
       const ro = rollovers[i];
       if (!ro.lit && Math.hypot(ball.x - ro.x, ball.y - ro.y) < ball.r + ro.r + 3) {
@@ -722,11 +911,25 @@ window.GameModules.pinball = function (app) {
               if (r.group === 'top') r.lit = false;
             });
           }
+        } else if (ro.group === 'bonus') {
+          const allBonus = rollovers
+            .filter(function (r) {
+              return r.group === 'bonus';
+            })
+            .every(function (r) {
+              return r.lit;
+            });
+          if (allBonus) {
+            addScore(400, playW / 2, height * 0.4, pal.gold);
+            rollovers.forEach(function (r) {
+              if (r.group === 'bonus') r.lit = false;
+            });
+          }
         }
       }
     }
 
-    // 6. Cincin Pengali 6 Warna
+    // 6. Cincin Pengali Tengah
     if (centerRing) {
       for (let i = 0; i < centerRing.dots.length; i++) {
         const dot = centerRing.dots[i];
@@ -786,13 +989,14 @@ window.GameModules.pinball = function (app) {
     ball.trail.push({ x: ball.x, y: ball.y });
     if (ball.trail.length > 10) ball.trail.shift();
 
+    // Anti-macet otomatis jika kecepatan bola terlalu rendah di luar lane
     if (!ball.inLane) {
       const spd = Math.hypot(ball.vx, ball.vy);
-      if (spd < 16) {
+      if (spd < 18) {
         stuckTimer += dt;
-        if (stuckTimer > 1.3) {
-          ball.vy = -260;
-          ball.vx = (Math.random() - 0.5) * 180;
+        if (stuckTimer > 1.2) {
+          ball.vy = -270;
+          ball.vx = (Math.random() - 0.5) * 190;
           stuckTimer = 0;
         }
       } else {
@@ -834,7 +1038,7 @@ window.GameModules.pinball = function (app) {
   // RENDER VISUAL NEON VECTOR PINBALL
   // =========================================================
   function draw() {
-    const pal = NEON_PALETTES[neonPaletteIdx];
+    const pal = currentPalette || BASE_NEON_PALETTES[0];
 
     ctx.fillStyle = '#020308';
     ctx.fillRect(0, 0, width, height);
@@ -844,7 +1048,7 @@ window.GameModules.pinball = function (app) {
       ctx.fillRect(0, 0, width, height);
     }
 
-    // Header Skor Kuning Monospace & Badge Pengali
+    // Header Skor, Level & Pengali
     ctx.save();
     ctx.fillStyle = pal.gold;
     ctx.font = '800 15px "JetBrains Mono", monospace';
@@ -865,7 +1069,7 @@ window.GameModules.pinball = function (app) {
     orbitRings.forEach(function (ring) {
       ctx.save();
       ctx.strokeStyle = ring.color;
-      ctx.globalAlpha = 0.42;
+      ctx.globalAlpha = 0.4;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
       ctx.arc(ring.cx, ring.cy, ring.r, 0, Math.PI * 2);
@@ -873,7 +1077,7 @@ window.GameModules.pinball = function (app) {
       ctx.restore();
     });
 
-    // Cincin Pengali Tengah + 6 Lampu Warna
+    // Cincin Pengali Tengah + Lampu Warna
     if (centerRing) {
       ctx.save();
       ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
@@ -884,7 +1088,7 @@ window.GameModules.pinball = function (app) {
 
       centerRing.dots.forEach(function (dot) {
         ctx.beginPath();
-        ctx.arc(dot.x, dot.y, 5.5, 0, Math.PI * 2);
+        ctx.arc(dot.x, dot.y, 5.2, 0, Math.PI * 2);
         if (dot.lit) {
           ctx.fillStyle = dot.color;
           ctx.shadowColor = dot.color;
@@ -900,7 +1104,7 @@ window.GameModules.pinball = function (app) {
       ctx.restore();
     }
 
-    // Dinding Vektor Neon
+    // Dinding & Deflektor Vektor Neon
     ctx.save();
     ctx.lineCap = 'round';
     for (let i = 0; i < walls.length; i++) {
@@ -1094,7 +1298,6 @@ window.GameModules.pinball = function (app) {
     ctx.lineTo(tipX, tipY);
     ctx.stroke();
 
-    // Titik poros neon
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(fl.px, fl.py, 2.8, 0, Math.PI * 2);
@@ -1258,22 +1461,17 @@ window.GameModules.pinball = function (app) {
   function setupToolbar() {
     app.setToolbar([
       {
-        label: '🎨 Tema & Struktur Random (Soal)',
+        label: '🎨 Meja & Neon Acak (Soal)',
         className: 'ai-req',
         onClick: async function () {
           const ok = await app.askQuiz({
-            reason: '🎨 RUBAH STRUKTUR ARENA & WARNA NEON RANDOM',
+            reason: '🎨 AUTO-GENERATE MEJA PINBALL & WARNA NEON BARU',
             level: level
           });
           if (isDestroyed) return;
           if (ok) {
             app.cycleTheme(true);
-            neonPaletteIdx = (neonPaletteIdx + 1) % NEON_PALETTES.length;
-            let nextVar = structureVariant;
-            while (nextVar === structureVariant) {
-              nextVar = Math.floor(Math.random() * 4);
-            }
-            buildTable(level, nextVar, false);
+            buildTable(level, makeNewSeed(), false);
           } else {
             app.toast('Jawaban belum tepat!');
           }
@@ -1284,15 +1482,14 @@ window.GameModules.pinball = function (app) {
         className: 'primary-tool',
         onClick: async function () {
           const ok = await app.askQuiz({
-            reason: '⏭ NAIK KE LEVEL ' + (level + 1) + ' (BONUS SKOR LEBIH TINGGI)',
+            reason: '⏭ NAIK KE LEVEL ' + (level + 1) + ' (MEJA PROSEDURAL BARU)',
             level: level + 1
           });
           if (isDestroyed) return;
           if (ok) {
             app.cycleTheme(true);
-            neonPaletteIdx = (neonPaletteIdx + 1) % NEON_PALETTES.length;
             multiplier = Math.min(10, multiplier + 1);
-            buildTable(level + 1, undefined, false);
+            buildTable(level + 1, makeNewSeed(), false);
           } else {
             app.toast('Jawab benar dulu untuk naik level!');
           }
@@ -1302,14 +1499,14 @@ window.GameModules.pinball = function (app) {
   }
 
   // =========================================================
-  // ONRESIZE & LIFECYCLE
+  // ONRESIZE (SEED TETAP SAMA) & LIFECYCLE
   // =========================================================
   function onResize(setup) {
     canvas = setup.canvas;
     ctx = setup.ctx;
     width = setup.width;
     height = setup.height;
-    buildTable(level, structureVariant, true);
+    buildTable(level, tableSeed, true);
   }
 
   function start() {
@@ -1321,11 +1518,10 @@ window.GameModules.pinball = function (app) {
 
     score = 0;
     multiplier = 1;
-    neonPaletteIdx = 0;
 
     setupTouchControls();
     const startLv = typeof app.getSavedLevel === 'function' ? app.getSavedLevel() : 1;
-    buildTable(startLv, undefined, false);
+    buildTable(startLv, makeNewSeed(), false);
 
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
