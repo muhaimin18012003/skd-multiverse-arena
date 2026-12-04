@@ -1,10 +1,12 @@
 /* =========================================================
-   GAME 3: LABIRIN ANOMALI (SHAPED MAZE UNLIMITED)
+   GAME 3: LABIRIN ANOMALI — UNLIMITED PROCEDURAL SHAPES
    UPDATED:
-   - Anomali cukup 1 saja per level (lebih seimbang & seru)
-   - Tertangkap Anomali langsung ulang dari start TANPA soal SKD
+   - Generator Siluet Bentuk Tak Terbatas (5 Keluarga Geometri
+     Prosedural: Polar/Bunga, Simetri Organik, Benteng Arsitektur,
+     Kristal Superelips, & Orbit Kembar + Validasi Luas Otomatis)
+   - Anomali cukup 1 per level; tertangkap langsung ulang TANPA soal
    - Opsional: Hapus Anomali / Ganti Tema & Bentuk / Naik Level (Soal)
-   - Auto-Save Level & Auto-Fit layar HP
+   - Auto-Save Level & Auto-Fit layar HP (onResize)
    ========================================================= */
 
 window.GameModules = window.GameModules || {};
@@ -20,7 +22,7 @@ window.GameModules.maze = function (app) {
   // State Level & Skor
   let level = 1;
   let score = 0;
-  let shapeIndex = 0;
+  let currentShape = { name: 'Labirin Kosmik', icon: '🌀', hasIsland: false, islandClearCells: 0 };
   let pulseTime = 0;
 
   // Geometri & Grid Maze
@@ -55,101 +57,6 @@ window.GameModules.maze = function (app) {
   // Swipe Touch Tracking
   let swipeStart = null;
 
-  // =========================================================
-  // DAFTAR BENTUK LABIRIN UNLIMITED (BUNGA, HEWAN, GEOMETRI)
-  // =========================================================
-  const SHAPES = [
-    {
-      name: 'Bunga Mekar',
-      icon: '🌸',
-      hasIsland: true,
-      mask: function (nx, ny) {
-        const dist = Math.hypot(nx, ny);
-        const ang = Math.atan2(ny, nx);
-        const outer = 0.78 + 0.2 * Math.cos(6 * ang);
-        return dist <= outer && dist >= 0.28;
-      }
-    },
-    {
-      name: 'Hewan Kucing',
-      icon: '🐱',
-      hasIsland: true,
-      mask: function (nx, ny) {
-        const head = Math.hypot(nx, ny - 0.14) <= 0.76;
-        const leftEar = ny < -0.15 && nx < -0.1 && nx > -0.78 && ny > -0.96 + Math.abs(nx + 0.45) * 1.45;
-        const rightEar = ny < -0.15 && nx > 0.1 && nx < 0.78 && ny > -0.96 + Math.abs(nx - 0.45) * 1.45;
-        const island = Math.hypot(nx, ny - 0.16) < 0.22;
-        return (head || leftEar || rightEar) && !island;
-      }
-    },
-    {
-      name: 'Lingkaran Cincin',
-      icon: '🌀',
-      hasIsland: true,
-      mask: function (nx, ny) {
-        const dist = Math.hypot(nx, ny);
-        return dist <= 0.96 && dist >= 0.3;
-      }
-    },
-    {
-      name: 'Hewan Kupu-Kupu',
-      icon: '🦋',
-      hasIsland: false,
-      mask: function (nx, ny) {
-        const body = Math.abs(nx) <= 0.22 && Math.abs(ny) <= 0.74;
-        const upperL = Math.hypot(nx + 0.52, ny + 0.34) <= 0.48;
-        const upperR = Math.hypot(nx - 0.52, ny + 0.34) <= 0.48;
-        const lowerL = Math.hypot(nx + 0.44, ny - 0.38) <= 0.4;
-        const lowerR = Math.hypot(nx - 0.44, ny - 0.38) <= 0.4;
-        return body || upperL || upperR || lowerL || lowerR;
-      }
-    },
-    {
-      name: 'Kotak Benteng',
-      icon: '🏰',
-      hasIsland: true,
-      mask: function (nx, ny) {
-        const inside = Math.abs(nx) <= 0.98 && Math.abs(ny) <= 0.98;
-        const hole = Math.abs(nx) < 0.26 && Math.abs(ny) < 0.26;
-        return inside && !hole;
-      }
-    },
-    {
-      name: 'Hewan Beruang',
-      icon: '🐻',
-      hasIsland: true,
-      mask: function (nx, ny) {
-        const face = Math.hypot(nx, ny - 0.12) <= 0.78;
-        const earL = Math.hypot(nx + 0.56, ny + 0.54) <= 0.33;
-        const earR = Math.hypot(nx - 0.56, ny + 0.54) <= 0.33;
-        const island = Math.hypot(nx, ny - 0.14) < 0.23;
-        return (face || earL || earR) && !island;
-      }
-    },
-    {
-      name: 'Bintang Kosmik',
-      icon: '⭐',
-      hasIsland: true,
-      mask: function (nx, ny) {
-        const dist = Math.hypot(nx, ny);
-        const ang = Math.atan2(ny, nx) + Math.PI / 2;
-        const outer = 0.68 + 0.28 * Math.cos(5 * ang);
-        return dist <= outer && dist >= 0.24;
-      }
-    },
-    {
-      name: 'Hati Nusantara',
-      icon: '❤️',
-      hasIsland: false,
-      mask: function (nx, ny) {
-        const x = nx * 1.28;
-        const y = -ny * 1.28 + 0.14;
-        const a = x * x + y * y - 1;
-        return a * a * a - x * x * y * y * y <= 0.08;
-      }
-    }
-  ];
-
   const DIRS = {
     N: { dr: -1, dc: 0, opp: 'S' },
     E: { dr: 0, dc: 1, opp: 'W' },
@@ -157,6 +64,218 @@ window.GameModules.maze = function (app) {
     W: { dr: 0, dc: -1, opp: 'E' }
   };
   const DIR_KEYS = ['N', 'E', 'S', 'W'];
+
+  // =========================================================
+  // PROCEDURAL SHAPE ENGINE — SILUET BENTUK TAK TERBATAS
+  // =========================================================
+  function pickRandom(arr) {
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function createProceduralShape() {
+    const family = Math.floor(Math.random() * 5);
+
+    if (family === 0) {
+      // KELUARGA 0: POLAR WAVE (Bunga, Bintang, Roda, Kristal 3..9 Kelopak)
+      const petals = 3 + Math.floor(Math.random() * 7); // 3 sampai 9
+      const amp1 = 0.14 + Math.random() * 0.14;
+      const amp2 = Math.random() < 0.4 ? (Math.random() * 0.08) : 0;
+      const baseR = 0.72 + Math.random() * 0.12;
+      const rot = (Math.random() < 0.5 ? 0 : Math.PI / petals) + (Math.random() - 0.5) * 0.35;
+      const wantHole = Math.random() < 0.65;
+      const holeR = wantHole ? 0.24 + Math.random() * 0.1 : 0;
+      const sharp = Math.random() < 0.45;
+
+      const names = ['Kelopak Prisma', 'Bintang Kosmik', 'Bunga Mekar', 'Roda Surya', 'Teratai Neon', 'Mahkota Bintang'];
+      const icons = ['🌸', '⭐', '🌺', '☀️', '❄️', '💠', '🌼'];
+
+      return {
+        name: pickRandom(names) + ' ' + petals,
+        icon: pickRandom(icons),
+        mask: function (nx, ny) {
+          const dist = Math.hypot(nx, ny);
+          const ang = Math.atan2(ny, nx) + rot;
+          const wave = sharp ? Math.abs(Math.cos((petals * ang) / 2)) * 2 - 1 : Math.cos(petals * ang);
+          const outer = baseR + amp1 * wave + amp2 * Math.cos(petals * 2 * ang);
+          return dist <= outer && dist >= holeR;
+        }
+      };
+    }
+
+    if (family === 1) {
+      // KELUARGA 1: SIMETRI ORGANIK (Kupu-kupu, Kucing, Beruang, Topeng, Alien, Sayap)
+      const blobCount = 3 + Math.floor(Math.random() * 3); // 3..5 pasang simetris
+      const blobs = [];
+      // Inti tengah agar kiri-kanan selalu terhubung mulus
+      blobs.push({ cx: 0, cy: (Math.random() - 0.5) * 0.2, rx: 0.34 + Math.random() * 0.22, ry: 0.45 + Math.random() * 0.32 });
+
+      for (let i = 0; i < blobCount; i++) {
+        const cx = 0.22 + Math.random() * 0.44;
+        const cy = -0.58 + (i / Math.max(1, blobCount - 1)) * 1.16 + (Math.random() - 0.5) * 0.2;
+        const rx = 0.28 + Math.random() * 0.22;
+        const ry = 0.24 + Math.random() * 0.24;
+        blobs.push({ cx: cx, cy: cy, rx: rx, ry: ry });
+      }
+
+      const wantHole = Math.random() < 0.42;
+      const holeY = (Math.random() - 0.5) * 0.22;
+      const holeR = wantHole ? 0.22 + Math.random() * 0.08 : 0;
+
+      const names = ['Sayap Nusantara', 'Topeng Siber', 'Siluet Satwa', 'Kupu Kosmik', 'Perisai Garuda', 'Makhluk Neon'];
+      const icons = ['🦋', '🐱', '🐻', '🦉', '🦊', '🐉', '🛡️'];
+
+      return {
+        name: pickRandom(names),
+        icon: pickRandom(icons),
+        mask: function (nx, ny) {
+          const ax = Math.abs(nx);
+          let inside = false;
+          for (let i = 0; i < blobs.length; i++) {
+            const b = blobs[i];
+            const dx = (ax - b.cx) / b.rx;
+            const dy = (ny - b.cy) / b.ry;
+            if (dx * dx + dy * dy <= 1) {
+              inside = true;
+              break;
+            }
+          }
+          if (!inside) return false;
+          if (holeR > 0 && Math.hypot(nx, ny - holeY) < holeR) return false;
+          return true;
+        }
+      };
+    }
+
+    if (family === 2) {
+      // KELUARGA 2: BENTENG ARSITEKTUR (Sayap Simetris, Salib, Pesawat, Kastil, Pelataran)
+      const rectCount = 3 + Math.floor(Math.random() * 3);
+      const rects = [];
+      // Koridor pusat pengikat
+      rects.push({
+        x1: -(0.38 + Math.random() * 0.22),
+        x2: 0.38 + Math.random() * 0.22,
+        y1: -(0.52 + Math.random() * 0.25),
+        y2: 0.52 + Math.random() * 0.25
+      });
+
+      for (let i = 0; i < rectCount; i++) {
+        const w = 0.25 + Math.random() * 0.45;
+        const h = 0.22 + Math.random() * 0.34;
+        const cx = Math.random() < 0.4 ? 0 : 0.3 + Math.random() * 0.42;
+        const cy = (Math.random() - 0.5) * 1.15;
+        rects.push({ x1: cx - w, x2: cx + w, y1: cy - h, y2: cy + h });
+      }
+
+      const wantCourtyard = Math.random() < 0.6;
+      const holeW = wantCourtyard ? 0.22 + Math.random() * 0.12 : 0;
+      const holeH = wantCourtyard ? 0.22 + Math.random() * 0.12 : 0;
+
+      const names = ['Benteng Baja', 'Kastil Vektor', 'Stasiun Orbit', 'Menara Kembar', 'Kubu Prisma', 'Pesawat Induk'];
+      const icons = ['🏰', '🚀', '🏛️', '🔷', '⚡', '🛰️'];
+
+      return {
+        name: pickRandom(names),
+        icon: pickRandom(icons),
+        mask: function (nx, ny) {
+          if (Math.abs(nx) > 0.98 || Math.abs(ny) > 0.98) return false;
+          const ax = Math.abs(nx);
+          let inside = false;
+          for (let i = 0; i < rects.length; i++) {
+            const rc = rects[i];
+            if (ax >= Math.max(0, rc.x1) && ax <= rc.x2 && ny >= rc.y1 && ny <= rc.y2) {
+              inside = true;
+              break;
+            }
+          }
+          if (!inside) return false;
+          if (holeW > 0 && ax < holeW && Math.abs(ny) < holeH) return false;
+          return true;
+        }
+      };
+    }
+
+    if (family === 3) {
+      // KELUARGA 3: KRISTAL & SUPERELIPS (Berlian, Segi-N, Perisai, Kurva Astroid)
+      const exp = pickRandom([0.78, 1.0, 1.35, 2.0, 3.2, 5.0]);
+      const angle = pickRandom([0, Math.PI / 4, Math.PI / 6, Math.PI / 8]);
+      const scaleX = 0.84 + Math.random() * 0.16;
+      const scaleY = 0.84 + Math.random() * 0.16;
+      const wantHole = Math.random() < 0.65;
+      const holeScale = wantHole ? 0.28 + Math.random() * 0.1 : 0;
+      const cosA = Math.cos(angle);
+      const sinA = Math.sin(angle);
+
+      const names = ['Berlian Vektor', 'Kristal Kuantum', 'Permata Langit', 'Oktagon Siber', 'Segi Prisma'];
+      const icons = ['💎', '🔮', '✨', '💠', '🧭'];
+
+      return {
+        name: pickRandom(names),
+        icon: pickRandom(icons),
+        mask: function (nx, ny) {
+          const rx = (nx * cosA - ny * sinA) / scaleX;
+          const ry = (nx * sinA + ny * cosA) / scaleY;
+          const val = Math.pow(Math.abs(rx), exp) + Math.pow(Math.abs(ry), exp);
+          if (val > 1) return false;
+          if (holeScale > 0) {
+            const hVal = Math.pow(Math.abs(rx / holeScale), exp) + Math.pow(Math.abs(ry / holeScale), exp);
+            if (hVal < 1) return false;
+          }
+          return true;
+        }
+      };
+    }
+
+    // KELUARGA 4: ORBIT KEMBAR, HATI & CINCIN EKSENTRIS
+    const sub = Math.floor(Math.random() * 3);
+    if (sub === 0) {
+      // Cincin Kembar (Angka 8 / Infinity Vertikal atau Horizontal)
+      const vertical = Math.random() < 0.5;
+      const sep = 0.36 + Math.random() * 0.12;
+      const rad = 0.54 + Math.random() * 0.08;
+      const hole = 0.2 + Math.random() * 0.06;
+      return {
+        name: vertical ? 'Orbit Jam Pasir' : 'Orbit Infinity',
+        icon: vertical ? '⏳' : '♾️',
+        mask: function (nx, ny) {
+          const d1 = vertical ? Math.hypot(nx, ny - sep) : Math.hypot(nx - sep, ny);
+          const d2 = vertical ? Math.hypot(nx, ny + sep) : Math.hypot(nx + sep, ny);
+          const inOuter = d1 <= rad || d2 <= rad;
+          const inInner = d1 < hole || d2 < hole;
+          return inOuter && !inInner;
+        }
+      };
+    } else if (sub === 1) {
+      // Hati Bervariasi (dengan atau tanpa lubang tengah)
+      const wantHole = Math.random() < 0.45;
+      const stretch = 1.2 + Math.random() * 0.14;
+      return {
+        name: 'Hati Nusantara',
+        icon: '❤️',
+        mask: function (nx, ny) {
+          const x = nx * stretch;
+          const y = -ny * stretch + 0.16;
+          const a = x * x + y * y - 1;
+          const inHeart = a * a * a - x * x * y * y * y <= 0.1;
+          if (!inHeart) return false;
+          if (wantHole && Math.hypot(nx, ny + 0.04) < 0.24) return false;
+          return true;
+        }
+      };
+    } else {
+      // Cincin Planet Eksentris (Pulau bergeser)
+      const hx = (Math.random() - 0.5) * 0.26;
+      const hy = (Math.random() - 0.5) * 0.26;
+      const outerR = 0.92 + Math.random() * 0.06;
+      const innerR = 0.26 + Math.random() * 0.1;
+      return {
+        name: 'Cincin Gerhana',
+        icon: '🌙',
+        mask: function (nx, ny) {
+          return Math.hypot(nx, ny) <= outerR && Math.hypot(nx - hx, ny - hy) >= innerR;
+        }
+      };
+    }
+  }
 
   // =========================================================
   // METRIK LAYAR & AUTO-FIT (ANTI-OVERSIZE)
@@ -198,28 +317,16 @@ window.GameModules.maze = function (app) {
   }
 
   // =========================================================
-  // GENERATOR LABIRIN BERBENTUK UNLIMITED
+  // GENERATOR LABIRIN PROSEDURAL TAK TERBATAS + VALIDASI LUAS
   // =========================================================
-  function generateMaze(targetLevel, forceShapeIdx) {
-    level = targetLevel;
-    if (typeof forceShapeIdx === 'number') {
-      shapeIndex = ((forceShapeIdx % SHAPES.length) + SHAPES.length) % SHAPES.length;
-    } else {
-      shapeIndex = (level - 1) % SHAPES.length;
-    }
-
-    const shape = SHAPES[shapeIndex];
-    gridSize = Math.min(21, 13 + Math.floor((level - 1) / 2) * 2);
-    computeMazeMetrics();
-
-    // 1. Inisialisasi grid & terapkan mask bentuk
+  function applyShapeMaskToGrid(shapeObj) {
     grid = [];
     for (let r = 0; r < gridSize; r++) {
       const row = [];
       for (let c = 0; c < gridSize; c++) {
         const nx = (c / (gridSize - 1)) * 2 - 1;
         const ny = (r / (gridSize - 1)) * 2 - 1;
-        const active = shape.mask(nx, ny);
+        const active = shapeObj.mask(nx, ny);
         row.push({
           r: r,
           c: c,
@@ -231,23 +338,77 @@ window.GameModules.maze = function (app) {
       }
       grid.push(row);
     }
-
-    // 2. Pastikan 1 komponen terhubung penuh
     keepLargestConnectedComponent();
+    return getAllActiveCells().length;
+  }
 
-    if (getAllActiveCells().length < 10) {
-      for (let r = 0; r < gridSize; r++) {
-        for (let c = 0; c < gridSize; c++) {
-          grid[r][c].active = true;
-          grid[r][c].pellet = true;
+  function detectCenterIslandSpace() {
+    const mid = Math.floor(gridSize / 2);
+    if (!grid[mid] || !grid[mid][mid] || grid[mid][mid].active) {
+      return { hasIsland: false, islandClearCells: 0 };
+    }
+    // Hitung jarak sel terdekat yang aktif dari titik pusat
+    let minCellDist = Infinity;
+    for (let r = 0; r < gridSize; r++) {
+      for (let c = 0; c < gridSize; c++) {
+        if (grid[r][c].active) {
+          const d = Math.hypot(r - mid, c - mid);
+          if (d < minCellDist) minCellDist = d;
         }
       }
     }
+    if (minCellDist >= 1.7) {
+      return { hasIsland: true, islandClearCells: Math.min(2.6, minCellDist - 0.65) };
+    }
+    return { hasIsland: false, islandClearCells: 0 };
+  }
 
+  function generateMaze(targetLevel) {
+    level = targetLevel;
+    gridSize = Math.min(21, 13 + Math.floor((level - 1) / 2) * 2);
+    computeMazeMetrics();
+
+    const totalCells = gridSize * gridSize;
+    const minNeededCells = Math.max(42, Math.floor(totalCells * 0.36));
+    const maxNeededCells = Math.floor(totalCells * 0.88);
+
+    // 1. Racik bentuk prosedural hingga mendapat proporsi yang pas & menarik
+    let chosenShape = null;
+    for (let attempt = 0; attempt < 14; attempt++) {
+      const candidate = createProceduralShape();
+      const activeCount = applyShapeMaskToGrid(candidate);
+      if (activeCount >= minNeededCells && activeCount <= maxNeededCells) {
+        chosenShape = candidate;
+        break;
+      }
+    }
+
+    // Fallback pengaman jika seluruh percobaan terlalu sempit/penuh
+    if (!chosenShape) {
+      chosenShape = {
+        name: 'Cincin Kosmik',
+        icon: '🌀',
+        mask: function (nx, ny) {
+          const d = Math.hypot(nx, ny);
+          return d <= 0.95 && d >= 0.28;
+        }
+      };
+      applyShapeMaskToGrid(chosenShape);
+    }
+
+    const islandInfo = detectCenterIslandSpace();
+    currentShape = {
+      name: chosenShape.name,
+      icon: chosenShape.icon,
+      hasIsland: islandInfo.hasIsland,
+      islandClearCells: islandInfo.islandClearCells
+    };
+
+    // 2. Ukir lorong labirin (DFS + loop strategis)
     const allActive = getAllActiveCells();
     const seed = allActive[Math.floor(Math.random() * allActive.length)];
     carveMazeDFS(seed.r, seed.c);
-    addMazeLoops(0.16);
+    addMazeLoops(0.17);
 
     // 3. Tentukan Start & Exit terjauh
     startCell = pickStartCell(allActive);
@@ -268,33 +429,31 @@ window.GameModules.maze = function (app) {
     grid[exitCell.r][exitCell.c].pellet = false;
 
     // 4. Spawn HANYA 1 Anomali (jarak aman minimal 55% dari titik Start)
-    const anomalyCount = 1;
     const spawnCandidates = allActive.filter(function (cell) {
       const d = distMap[cell.r + ',' + cell.c] || 0;
       const notExit = !(cell.r === exitCell.r && cell.c === exitCell.c);
       return d >= Math.max(5, Math.floor(maxDist * 0.55)) && notExit;
     });
 
-    anomalySpawns = [];
-    for (let i = 0; i < anomalyCount; i++) {
-      let picked = exitCell;
-      if (spawnCandidates.length > 0) {
-        const idx = Math.floor(Math.random() * spawnCandidates.length);
-        picked = spawnCandidates.splice(idx, 1)[0];
-      }
-      anomalySpawns.push({
+    let picked = exitCell;
+    if (spawnCandidates.length > 0) {
+      picked = spawnCandidates[Math.floor(Math.random() * spawnCandidates.length)];
+    }
+
+    anomalySpawns = [
+      {
         id: 1,
         r: picked.r,
         c: picked.c,
         hunter: true,
         color: '#ef4444'
-      });
-    }
+      }
+    ];
 
     resetEntitiesToStart(false);
     app.updateHUD({ level: level, score: score });
     setupToolbar();
-    app.toast(shape.icon + ' Lv.' + level + ': Labirin ' + shape.name + ' (1 Anomali)');
+    app.toast(currentShape.icon + ' Lv.' + level + ': ' + currentShape.name + ' (1 Anomali)');
   }
 
   function keepLargestConnectedComponent() {
@@ -740,7 +899,6 @@ window.GameModules.maze = function (app) {
 
   function draw() {
     const pal = app.getThemePalette();
-    const shape = SHAPES[shapeIndex];
 
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, pal.bg);
@@ -752,7 +910,7 @@ window.GameModules.maze = function (app) {
     ctx.font = '800 11px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      shape.icon + ' ' + shape.name + '  •  👾 Anomali: ' + anomalies.length,
+      currentShape.icon + ' ' + currentShape.name + '  •  👾 Anomali: ' + anomalies.length,
       width / 2,
       15
     );
@@ -780,11 +938,11 @@ window.GameModules.maze = function (app) {
       }
     }
 
-    // 2. Dekorasi Pulau Tengah
-    if (shape.hasIsland) {
+    // 2. Dekorasi Pulau Tengah Pintar (hanya muncul bila pusat benar-benar kosong)
+    if (currentShape.hasIsland && currentShape.islandClearCells > 0) {
       const cx = offsetX + (gridSize * cellSize) / 2;
       const cy = offsetY + (gridSize * cellSize) / 2;
-      const islandR = cellSize * (gridSize * 0.115);
+      const islandR = Math.max(14, cellSize * currentShape.islandClearCells);
 
       ctx.save();
       ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
@@ -797,10 +955,10 @@ window.GameModules.maze = function (app) {
       ctx.stroke();
       ctx.globalAlpha = 1;
 
-      ctx.font = Math.max(18, Math.floor(islandR * 1.15)) + 'px sans-serif';
+      ctx.font = Math.max(15, Math.floor(islandR * 1.1)) + 'px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(shape.icon, cx, cy + 2);
+      ctx.fillText(currentShape.icon, cx, cy + 2);
       ctx.restore();
     }
 
@@ -1066,17 +1224,13 @@ window.GameModules.maze = function (app) {
         className: 'primary-tool',
         onClick: async function () {
           const ok = await app.askQuiz({
-            reason: '🎨 RUBAH WARNA TEMA & BENTUK LABIRIN',
+            reason: '🎨 AUTO-GENERATE TEMA & SILUET LABIRIN BARU',
             level: level
           });
           if (isDestroyed) return;
           if (ok) {
             app.cycleTheme(true);
-            let nextShape = shapeIndex;
-            while (nextShape === shapeIndex) {
-              nextShape = Math.floor(Math.random() * SHAPES.length);
-            }
-            generateMaze(level, nextShape);
+            generateMaze(level);
           } else {
             app.toast('Jawaban belum tepat!');
           }
@@ -1087,7 +1241,7 @@ window.GameModules.maze = function (app) {
         className: 'primary-tool',
         onClick: async function () {
           const ok = await app.askQuiz({
-            reason: '⏭ NAIK KE LEVEL ' + (level + 1) + ' (LABIRIN LEBIH RUMIT)',
+            reason: '⏭ NAIK KE LEVEL ' + (level + 1) + ' (BENTUK LABIRIN BARU)',
             level: level + 1
           });
           if (isDestroyed) return;
