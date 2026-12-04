@@ -1,10 +1,11 @@
 /* =========================================================
-   GAME 1: SKD SKY JUMP (DOODLE JUMP STYLE — UNLIMITED)
+   GAME 1: SKD SKY JUMP (DOODLE JUMP STYLE — EASY & DATAR)
    UPDATED:
+   - Mode Easy & Datar: lebar platform, jarak antar platform,
+     dan kecepatan konstan di semua level (tidak makin sulit/jarang)
    - Sistem 3 Nyawa (❤️❤️❤️) + Item Extra Nyawa
-   - 3 Nyawa habis -> Muncul menu pilihan: Jawab Soal Lanjut atau Restart
-   - Item Boost Lengkap: Per (Spring), Rocket Jetpack, Baling-Baling
-     (Propeller), dan Perisai Anti-Jatuh (Shield)
+   - 3 Nyawa habis -> Menu pilihan: Jawab Soal Lanjut atau Restart
+   - Item Boost Lengkap: Per, Rocket Jetpack, Propeller, & Perisai
    - Auto-Save Level & dukungan onResize Anti-Oversize
    ========================================================= */
 
@@ -19,13 +20,21 @@ window.GameModules.doodle = function (app) {
   let isDestroyed = false;
   let gameOverOverlayEl = null;
 
-  // Konstanta Fisika & Aturan
-  const GRAVITY = 1260;
-  const JUMP_VY = -565;
+  // Konstanta Fisika & Aturan (Easy & Datar)
+  const GRAVITY = 1220;
+  const JUMP_VY = -575;
   const SPRING_VY = -930;
-  const MOVE_SPEED = 325;
+  const MOVE_SPEED = 330;
   const POINTS_PER_LEVEL = 500;
   const MAX_LIVES = 3;
+
+  // Parameter Kesulitan Datar (Konstan di Semua Level)
+  const EASY_PLAT_WIDTH = 82;
+  const EASY_MIN_GAP = 40;
+  const EASY_MAX_GAP = 58;
+  const EASY_MOVE_CHANCE = 0.08;
+  const EASY_FRAGILE_CHANCE = 0.05;
+  const EASY_MOVE_SPEED = 50;
 
   // State Game
   let score = 0;
@@ -59,7 +68,7 @@ window.GameModules.doodle = function (app) {
   let pointerTargetX = null;
 
   // =========================================================
-  // INISIALISASI LATAR & GENERATOR PLATFORM + ITEM BOOST
+  // INISIALISASI LATAR & GENERATOR PLATFORM (EASY & KONSTAN)
   // =========================================================
   function initStars() {
     stars = [];
@@ -76,16 +85,16 @@ window.GameModules.doodle = function (app) {
 
   function rollPlatformItem() {
     const r = Math.random();
-    if (r < 0.11) return 'spring';     // 11% Per
-    if (r < 0.155) return 'propeller'; // 4.5% Baling-Baling
-    if (r < 0.185) return 'rocket';    // 3% Rocket Jetpack
-    if (r < 0.22) return 'shield';     // 3.5% Perisai Anti-Jatuh
-    if (r < 0.242 && lives < MAX_LIVES) return 'heart'; // 2.2% Extra Nyawa (jika < 3)
+    if (r < 0.12) return 'spring';     // 12% Per
+    if (r < 0.17) return 'propeller';  // 5% Baling-Baling
+    if (r < 0.205) return 'rocket';    // 3.5% Rocket Jetpack
+    if (r < 0.245) return 'shield';    // 4% Perisai Anti-Jatuh
+    if (r < 0.27 && lives < MAX_LIVES) return 'heart'; // 2.5% Extra Nyawa (jika < 3)
     return null;
   }
 
   function createPlatform(y, forceSafe) {
-    const platW = Math.max(46, 78 - (level - 1) * 3.0);
+    const platW = EASY_PLAT_WIDTH;
     const platH = 13;
     const x = Math.random() * Math.max(10, width - platW - 16) + 8;
 
@@ -94,12 +103,9 @@ window.GameModules.doodle = function (app) {
 
     if (!forceSafe) {
       const roll = Math.random();
-      const moveChance = Math.min(0.45, 0.1 + (level - 1) * 0.055);
-      const fragileChance = Math.min(0.28, 0.05 + (level - 1) * 0.038);
-
-      if (roll < moveChance) {
+      if (roll < EASY_MOVE_CHANCE) {
         type = 'moving';
-      } else if (roll < moveChance + fragileChance) {
+      } else if (roll < EASY_MOVE_CHANCE + EASY_FRAGILE_CHANCE) {
         type = 'fragile';
       }
 
@@ -108,15 +114,13 @@ window.GameModules.doodle = function (app) {
       }
     }
 
-    const baseSpeed = 55 + Math.min(130, (level - 1) * 16);
-
     return {
       x: x,
       y: y,
       w: platW,
       h: platH,
       type: type,
-      vx: type === 'moving' ? (Math.random() < 0.5 ? baseSpeed : -baseSpeed) : 0,
+      vx: type === 'moving' ? (Math.random() < 0.5 ? EASY_MOVE_SPEED : -EASY_MOVE_SPEED) : 0,
       item: item, // null | 'spring' | 'propeller' | 'rocket' | 'shield' | 'heart'
       broken: false,
       springPop: 0
@@ -124,9 +128,7 @@ window.GameModules.doodle = function (app) {
   }
 
   function getPlatformGap() {
-    const minGap = Math.min(70, 45 + (level - 1) * 3.2);
-    const maxGap = Math.min(98, 66 + (level - 1) * 4.0);
-    return minGap + Math.random() * (maxGap - minGap);
+    return EASY_MIN_GAP + Math.random() * (EASY_MAX_GAP - EASY_MIN_GAP);
   }
 
   function resetWorld(keepProgress) {
@@ -149,9 +151,9 @@ window.GameModules.doodle = function (app) {
 
     const baseY = height - 48;
     platforms.push({
-      x: width / 2 - 55,
+      x: width / 2 - 58,
       y: baseY,
-      w: 110,
+      w: 116,
       h: 14,
       type: 'normal',
       vx: 0,
@@ -160,7 +162,7 @@ window.GameModules.doodle = function (app) {
       springPop: 0
     });
 
-    let curY = baseY - 58;
+    let curY = baseY - 52;
     while (curY > -40) {
       platforms.push(createPlatform(curY, curY > height - 170));
       curY -= getPlatformGap();
@@ -297,7 +299,6 @@ window.GameModules.doodle = function (app) {
   function handlePlayerFall() {
     if (isHandlingFall || isDestroyed) return;
 
-    // 1. Jika punya Perisai (Shield), otomatis selamat 1x tanpa kurangi nyawa!
     if (player.hasShield) {
       player.hasShield = false;
       cameraShake = 7;
@@ -305,7 +306,6 @@ window.GameModules.doodle = function (app) {
       return;
     }
 
-    // 2. Kurangi 1 nyawa; jika masih tersisa nyawa, langsung lanjut otomatis
     lives--;
     if (lives > 0) {
       cameraShake = 6;
@@ -313,7 +313,6 @@ window.GameModules.doodle = function (app) {
       return;
     }
 
-    // 3. Semua 3 nyawa habis -> Tampilkan menu pilihan Jawab Soal atau Restart
     isHandlingFall = true;
     keys.left = false;
     keys.right = false;
@@ -348,7 +347,6 @@ window.GameModules.doodle = function (app) {
     animTime += dt;
     const palette = app.getThemePalette();
 
-    // Kontrol horizontal
     let targetVx = 0;
     if (keys.left && !keys.right) {
       targetVx = -MOVE_SPEED;
@@ -367,11 +365,9 @@ window.GameModules.doodle = function (app) {
     player.vx += (targetVx - player.vx) * Math.min(1, dt * 14);
     player.x += player.vx * dt;
 
-    // Wrap tepi kiri <-> kanan
     if (player.x + player.w < 0) player.x = width;
     if (player.x > width) player.x = -player.w;
 
-    // Status Terbang Boost (Rocket / Propeller)
     if (player.rocketTimer > 0) {
       player.rocketTimer = Math.max(0, player.rocketTimer - dt);
       player.vy = -840;
@@ -395,7 +391,6 @@ window.GameModules.doodle = function (app) {
 
     player.squash += (1 - player.squash) * Math.min(1, dt * 12);
 
-    // Gerakan platform
     for (let i = 0; i < platforms.length; i++) {
       const p = platforms[i];
       if (p.type === 'moving' && !p.broken) {
@@ -411,7 +406,6 @@ window.GameModules.doodle = function (app) {
       if (p.springPop > 0) p.springPop = Math.max(0, p.springPop - dt * 4);
     }
 
-    // Ambil Item Boost non-spring (Rocket, Propeller, Shield, Heart) saat menyentuh
     const pCx = player.x + player.w / 2;
     const pCy = player.y + player.h / 2;
     for (let i = 0; i < platforms.length; i++) {
@@ -455,13 +449,12 @@ window.GameModules.doodle = function (app) {
       }
     }
 
-    // Pendaratan pada platform (hanya saat jatuh dan tidak sedang terbang boost)
     if (player.vy > 0 && player.rocketTimer <= 0 && player.propellerTimer <= 0) {
       for (let i = 0; i < platforms.length; i++) {
         const p = platforms[i];
         if (p.broken) continue;
-        const withinX = player.x + player.w - 6 > p.x && player.x + 6 < p.x + p.w;
-        const crossedTop = prevBottom <= p.y + 9 && currBottom >= p.y;
+        const withinX = player.x + player.w - 5 > p.x && player.x + 5 < p.x + p.w;
+        const crossedTop = prevBottom <= p.y + 10 && currBottom >= p.y;
 
         if (withinX && crossedTop) {
           player.y = p.y - player.h;
@@ -487,7 +480,6 @@ window.GameModules.doodle = function (app) {
       }
     }
 
-    // Scroll kamera ke atas
     const scrollThreshold = height * 0.42;
     if (player.y < scrollThreshold) {
       const dy = scrollThreshold - player.y;
@@ -520,7 +512,6 @@ window.GameModules.doodle = function (app) {
       app.updateHUD({ level: level, score: score });
     }
 
-    // Bersihkan platform lama & buat baru di atas
     platforms = platforms.filter(function (p) {
       return p.y < height + 30 && !p.broken;
     });
@@ -541,7 +532,6 @@ window.GameModules.doodle = function (app) {
       highestPlatY = nextY;
     }
 
-    // Update partikel
     for (let i = particles.length - 1; i >= 0; i--) {
       const pt = particles[i];
       pt.x += pt.vx * dt;
@@ -552,14 +542,13 @@ window.GameModules.doodle = function (app) {
 
     if (cameraShake > 0) cameraShake = Math.max(0, cameraShake - dt * 20);
 
-    // Deteksi jatuh ke bawah
     if (player.y > height + 26) {
       handlePlayerFall();
     }
   }
 
   // =========================================================
-  // RENDER VISUAL CANVAS (HUD NYAWA, ITEM BOOST & KARAKTER)
+  // RENDER VISUAL CANVAS
   // =========================================================
   function draw() {
     const pal = app.getThemePalette();
@@ -569,14 +558,12 @@ window.GameModules.doodle = function (app) {
       ctx.translate((Math.random() - 0.5) * cameraShake, (Math.random() - 0.5) * cameraShake);
     }
 
-    // Latar gradien tema
     const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
     bgGrad.addColorStop(0, pal.bg);
     bgGrad.addColorStop(1, pal.bg2);
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    // Grid futuristik
     ctx.strokeStyle = 'rgba(255,255,255,0.035)';
     ctx.lineWidth = 1;
     const gridSize = 36;
@@ -594,7 +581,6 @@ window.GameModules.doodle = function (app) {
       ctx.stroke();
     }
 
-    // Bintang parallax
     for (let i = 0; i < stars.length; i++) {
       const s = stars[i];
       ctx.fillStyle = 'rgba(255,255,255,' + s.alpha + ')';
@@ -603,13 +589,11 @@ window.GameModules.doodle = function (app) {
       ctx.fill();
     }
 
-    // Watermark Level
     ctx.fillStyle = 'rgba(255,255,255,0.05)';
     ctx.font = '800 52px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('LV ' + level, width / 2, height * 0.52);
 
-    // Gambar Platform & Item Boost
     for (let i = 0; i < platforms.length; i++) {
       const p = platforms[i];
       if (p.broken) continue;
@@ -651,7 +635,6 @@ window.GameModules.doodle = function (app) {
       }
     }
 
-    // Partikel
     for (let i = 0; i < particles.length; i++) {
       const pt = particles[i];
       ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -662,10 +645,7 @@ window.GameModules.doodle = function (app) {
     }
     ctx.globalAlpha = 1;
 
-    // Karakter
     drawPlayer(pal);
-
-    // HUD Nyawa (Kiri Atas) & Status Boost Aktif (Kanan Atas)
     drawInCanvasHUD(pal);
 
     ctx.restore();
@@ -696,11 +676,9 @@ window.GameModules.doodle = function (app) {
       const ry = p.y - 16 + hover;
       ctx.shadowColor = '#f97316';
       ctx.shadowBlur = 10;
-      // Badan roket
       ctx.fillStyle = '#f8fafc';
       roundRect(ctx, cx - 6, ry - 9, 12, 18, 5);
       ctx.fill();
-      // Hidung merah
       ctx.fillStyle = '#ef4444';
       ctx.beginPath();
       ctx.moveTo(cx - 6, ry - 7);
@@ -708,11 +686,9 @@ window.GameModules.doodle = function (app) {
       ctx.lineTo(cx + 6, ry - 7);
       ctx.closePath();
       ctx.fill();
-      // Sayap samping
       ctx.fillStyle = '#f97316';
       ctx.fillRect(cx - 9, ry + 3, 3, 6);
       ctx.fillRect(cx + 6, ry + 3, 3, 6);
-      // Api kecil
       ctx.fillStyle = '#fde047';
       ctx.beginPath();
       ctx.moveTo(cx - 4, ry + 9);
@@ -724,13 +700,11 @@ window.GameModules.doodle = function (app) {
       const py = p.y - 12 + hover;
       ctx.shadowColor = '#38bdf8';
       ctx.shadowBlur = 9;
-      // Topi kubah biru
       ctx.fillStyle = '#0ea5e9';
       ctx.beginPath();
       ctx.arc(cx, py + 4, 9, Math.PI, 0);
       ctx.closePath();
       ctx.fill();
-      // Batang & baling-baling kuning
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
@@ -769,7 +743,6 @@ window.GameModules.doodle = function (app) {
   }
 
   function drawInCanvasHUD(pal) {
-    // 1. Pill 3 Nyawa di Kiri Atas
     ctx.save();
     ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
     roundRect(ctx, 8, 8, 86, 24, 12);
@@ -789,7 +762,6 @@ window.GameModules.doodle = function (app) {
     }
     ctx.globalAlpha = 1;
 
-    // 2. Indikator Boost Aktif di Kanan Atas
     let badgeText = '';
     let badgeCol = pal.accent;
     if (player.rocketTimer > 0) {
@@ -830,7 +802,6 @@ window.GameModules.doodle = function (app) {
     const scaleY = player.squash;
     ctx.scale(scaleX, scaleY);
 
-    // Gelembung Perisai (Shield) di sekeliling pemain
     if (player.hasShield) {
       ctx.save();
       ctx.strokeStyle = '#22d3ee';
@@ -845,7 +816,6 @@ window.GameModules.doodle = function (app) {
       ctx.restore();
     }
 
-    // Api Rocket Jetpack di bawah
     if (player.rocketTimer > 0) {
       ctx.fillStyle = '#f97316';
       ctx.beginPath();
@@ -864,7 +834,6 @@ window.GameModules.doodle = function (app) {
       ctx.fill();
     }
 
-    // Badan astronot
     ctx.fillStyle = pal.highlight;
     ctx.shadowColor = pal.accent;
     ctx.shadowBlur = 12;
@@ -872,7 +841,6 @@ window.GameModules.doodle = function (app) {
     ctx.fill();
     ctx.shadowBlur = 0;
 
-    // Baling-baling berputar di atas helm jika Propeller aktif
     if (player.propellerTimer > 0) {
       const bladeW = 14 + Math.abs(Math.sin(animTime * 36)) * 12;
       ctx.fillStyle = '#0ea5e9';
@@ -889,19 +857,16 @@ window.GameModules.doodle = function (app) {
       ctx.stroke();
     }
 
-    // Visor helm
     ctx.fillStyle = pal.bg2;
     roundRect(ctx, -12 + player.facing * 2, -11, 24, 13, 6);
     ctx.fill();
 
-    // Mata menyala
     ctx.fillStyle = pal.accent;
     ctx.beginPath();
     ctx.arc(-4 + player.facing * 4, -5, 2.5, 0, Math.PI * 2);
     ctx.arc(5 + player.facing * 4, -5, 2.5, 0, Math.PI * 2);
     ctx.fill();
 
-    // Kaki kecil
     ctx.fillStyle = pal.accent2;
     roundRect(ctx, -11, player.h / 2 - 6, 8, 6, 3);
     ctx.fill();
@@ -943,7 +908,7 @@ window.GameModules.doodle = function (app) {
   }
 
   // =========================================================
-  // INPUT HANDLERS (KEYBOARD, POINTER CANVAS, TOUCH BUTTONS)
+  // INPUT HANDLERS
   // =========================================================
   function onKeyDown(e) {
     if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
@@ -1074,7 +1039,7 @@ window.GameModules.doodle = function (app) {
     isDestroyed = false;
     rafId = requestAnimationFrame(loop);
 
-    app.toast('3 Nyawa siap! Tangkap 🚀 Rocket, 🚁 Baling-baling & 🛡️ Perisai!');
+    app.toast('Mode Easy Aktif! 3 Nyawa & Item Boost siap dimainkan!');
   }
 
   function pause() {
