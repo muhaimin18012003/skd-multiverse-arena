@@ -1,29 +1,35 @@
 /* =========================================================
    GAME 5: TEKA-TEKI NUSANTARA (WORD FINDER / TTS INDONESIA)
-   UPDATED:
-   - 22 Paket Kosakata Bahasa Indonesia Sehari-hari yang Akrab
-   - Tanpa kata jarang terdengar di papan utama
-   - Petunjuk buka 1 huruf bantuan -> Wajib jawab soal SKD
-   - Rubah tema/level random & Naik level -> Wajib jawab soal SKD
-   - Auto-Save Level & dukungan onResize Anti-Oversize
+   UPDATED — AUTO-GENERATE KOSAKATA UNLIMITED VIA GEMINI AI:
+   - Menggunakan Gemini API Key & Model (3.5 Flash / Pro / Lite)
+     yang tersimpan di tombol 🔑
+   - Validasi huruf otomatis (100% kata di papan pasti cocok roda)
+   - Fallback mulus ke 22 paket kata populer lokal saat offline
+   - Petunjuk buka 1 huruf, Tema Random & Naik Level via soal SKD
    ========================================================= */
 
 window.GameModules = window.GameModules || {};
 
 window.GameModules.wordfinder = function (app) {
+  const STORAGE_KEY_API = 'skd2026_gemini_api_key';
+  const STORAGE_KEY_MODEL = 'skd2026_gemini_model';
+
   let canvas, ctx, width, height;
   let rafId = null;
   let lastTime = 0;
   let isPaused = false;
   let isDestroyed = false;
   let isAdvancing = false;
+  let isGeneratingAI = false;
 
   // State Level & Skor
   let level = 1;
   let score = 0;
   let currentSetIndex = 0;
   let currentThemeName = '';
+  let currentSourceTag = 'Lokal';
   let wheelLetters = [];
+  const usedBaseWords = new Set();
 
   // Data Papan TTS Saling Silang
   let gridRows = 0;
@@ -50,7 +56,7 @@ window.GameModules.wordfinder = function (app) {
   let pulseTime = 0;
 
   // =========================================================
-  // 22 PAKET KOSAKATA BAHASA INDONESIA POPULER & SEHARI-HARI
+  // 22 PAKET KOSAKATA LOKAL POPULER (FALLBACK OFFLINE / CEPAT)
   // =========================================================
   const WORD_SETS = [
     {
@@ -186,6 +192,178 @@ window.GameModules.wordfinder = function (app) {
       bonus: ['KARE', 'ERA', 'DEK', 'REKA', 'DAM']
     }
   ];
+
+  // =========================================================
+  // GEMINI AI AUTO-GENERATE PAKET KOSAKATA INDONESIA UNLIMITED
+  // =========================================================
+  function getApiKey() {
+    return (localStorage.getItem(STORAGE_KEY_API) || '').trim();
+  }
+
+  function getSelectedModel() {
+    return localStorage.getItem(STORAGE_KEY_MODEL) || 'gemini-3.5-flash';
+  }
+
+  function stripMarkdownFences(text) {
+    const lines = String(text).split('\n');
+    const filtered = lines.filter(function (line) {
+      return line.trim().indexOf('```') !== 0;
+    });
+    return filtered.join('\n').trim();
+  }
+
+  function canFormWordFromLetters(word, lettersArr) {
+    if (!word || word.length < 3 || word.length > lettersArr.length) return false;
+    const freq = {};
+    for (let i = 0; i < lettersArr.length; i++) {
+      const ch = lettersArr[i];
+      freq[ch] = (freq[ch] || 0) + 1;
+    }
+    for (let j = 0; j < word.length; j++) {
+      const c = word[j];
+      if (!freq[c] || freq[c] <= 0) return false;
+      freq[c]--;
+    }
+    return true;
+  }
+
+  function validateAIWordSet(parsed) {
+    if (!parsed || typeof parsed.baseWord !== 'string' || !Array.isArray(parsed.words)) {
+      return null;
+    }
+
+    const cleanBase = parsed.baseWord.toUpperCase().replace(/[^A-Z]/g, '');
+    if (cleanBase.length < 6 || cleanBase.length > 7) return null;
+
+    const letters = cleanBase.split('');
+    const seen = new Set([cleanBase]);
+    const validMain = [cleanBase];
+
+    // Saring kata utama: wajib 100% tersusun dari huruf cleanBase
+    parsed.words.forEach(function (w) {
+      if (typeof w !== 'string') return;
+      const cw = w.toUpperCase().replace(/[^A-Z]/g, '');
+      if (cw.length >= 3 && !seen.has(cw) && canFormWordFromLetters(cw, letters)) {
+        seen.add(cw);
+        validMain.push(cw);
+      }
+    });
+
+    // Wajib minimal punya 5 kata valid agar papan TTS cukup menantang
+    if (validMain.length < 5) return null;
+
+    const validBonus = [];
+    if (Array.isArray(parsed.bonus)) {
+      parsed.bonus.forEach(function (bw) {
+        if (typeof bw !== 'string') return;
+        const cbw = bw.toUpperCase().replace(/[^A-Z]/g, '');
+        if (cbw.length >= 3 && !seen.has(cbw) && canFormWordFromLetters(cbw, letters)) {
+          seen.add(cbw);
+          validBonus.push(cbw);
+        }
+      });
+    }
+
+    const themeLabel =
+      typeof parsed.theme === 'string' && parsed.theme.trim()
+        ? parsed.theme.trim().slice(0, 22)
+        : 'Teka-Teki AI';
+
+    return {
+      theme: themeLabel,
+      baseWord: cleanBase,
+      letters: letters,
+      words: validMain,
+      bonus: validBonus
+    };
+  }
+
+  async function fetchAIWordSet(targetLevel) {
+    const apiKey = getApiKey();
+    if (!apiKey) return null;
+
+    const primaryModel = getSelectedModel();
+    const rawModels = [
+      primaryModel,
+      'gemini-3.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-pro',
+      'gemini-2.5-flash'
+    ];
+    const fallbackModels = rawModels.filter(function (v, i, a) {
+      return a.indexOf(v) === i;
+    });
+
+    const avoidList = Array.from(usedBaseWords).slice(-15).join(', ');
+    const targetLen = targetLevel <= 2 ? 6 : 7;
+
+    const promptText =
+      'Buatkan 1 paket puzzle permainan Word Connect / Susun Kata dalam Bahasa Indonesia sehari-hari yang POPULER dan akrab didengar (bukan kata kuno/langka).\n' +
+      'Syarat WAJIB:\n' +
+      '1. Pilih 1 kata dasar umum Bahasa Indonesia (baseWord) panjang tepat ' + targetLen + ' huruf (hanya A-Z tanpa spasi), misalnya jenis makanan, alam, kegiatan, benda, transportasi, profesi, atau perasaan.\n' +
+      (avoidList ? '2. JANGAN gunakan kata dasar ini lagi: ' + avoidList + '.\n' : '') +
+      '3. Buat daftar 10 sampai 14 kata populer Bahasa Indonesia (panjang 3 sampai ' + targetLen + ' huruf) di array "words" yang SEMUA hurufnya HANYA diambil dari huruf-huruf penyusun baseWord (tidak boleh memakai huruf di luar baseWord atau melebihi jumlah kemunculan hurufnya).\n' +
+      '4. Sertakan baseWord di urutan pertama array "words".\n' +
+      '5. Semua kata harus baku KBBI dan mudah dikenali orang Indonesia sehari-hari.\n\n' +
+      'Balas HANYA dalam JSON valid tanpa markdown:\n' +
+      '{\n' +
+      '  "theme": "Nama Tema 1-2 Kata",\n' +
+      '  "baseWord": "CONTOH",\n' +
+      '  "words": ["CONTOH", "KATA1", "KATA2", "KATA3", "KATA4", "KATA5", "KATA6"],\n' +
+      '  "bonus": ["BONUS1", "BONUS2"]\n' +
+      '}';
+
+    for (let i = 0; i < fallbackModels.length; i++) {
+      const model = fallbackModels[i];
+      try {
+        const url =
+          '[https://generativelanguage.googleapis.com/v1beta/models/](https://generativelanguage.googleapis.com/v1beta/models/)' +
+          encodeURIComponent(model) +
+          ':generateContent?key=' +
+          encodeURIComponent(apiKey);
+
+        const controller = new AbortController();
+        const timer = setTimeout(function () {
+          controller.abort();
+        }, 12000);
+
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: promptText }] }],
+            generationConfig: {
+              temperature: 1.0,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+        clearTimeout(timer);
+
+        if (!res.ok) continue;
+
+        const data = await res.json();
+        const candidate = data && data.candidates && data.candidates[0];
+        const part = candidate && candidate.content && candidate.content.parts && candidate.content.parts[0];
+        const rawText = part ? part.text : null;
+        if (!rawText) continue;
+
+        const cleaned = stripMarkdownFences(rawText);
+        const parsed = JSON.parse(cleaned);
+        const validated = validateAIWordSet(parsed);
+
+        if (validated) {
+          validated.sourceTag = '✨ AI';
+          return validated;
+        }
+      } catch (err) {
+        console.warn('WordFinder AI model ' + model + ' gagal, lanjut fallback...', err);
+      }
+    }
+
+    return null;
+  }
 
   // =========================================================
   // UTILITAS ACAK & GENERATOR PAPAN TTS SALING SILANG
@@ -339,28 +517,34 @@ window.GameModules.wordfinder = function (app) {
   }
 
   // =========================================================
-  // MEMBANGUN LEVEL BARU (KATA AKRAB & BERTAHAP)
+  // MEMBANGUN LEVEL BARU (AUTO-GENERATE GEMINI AI + FALLBACK)
   // =========================================================
-  function buildLevel(targetLevel, forcedSetIdx) {
+  function applyWordSetToBoard(wordSet, targetLevel) {
     level = targetLevel;
-
-    if (typeof forcedSetIdx === 'number') {
-      currentSetIndex = ((forcedSetIdx % WORD_SETS.length) + WORD_SETS.length) % WORD_SETS.length;
-    } else {
-      currentSetIndex = (level - 1) % WORD_SETS.length;
+    currentThemeName = wordSet.theme;
+    currentSourceTag = wordSet.sourceTag || 'Lokal';
+    if (wordSet.words && wordSet.words[0]) {
+      usedBaseWords.add(wordSet.words[0]);
     }
 
-    const wordSet = WORD_SETS[currentSetIndex];
-    currentThemeName = wordSet.theme;
     wheelLetters = shuffleArray(wordSet.letters);
     foundBonusWords = new Set();
     selectedNodeIndices = [];
     isDragging = false;
     particles = [];
 
-    // Mulai 5 kata di Level 1, naik bertahap hingga 8 kata di level tinggi
     const targetWordCount = Math.min(wordSet.words.length, Math.min(8, 4 + Math.ceil(level / 2)));
-    const layout = buildCrosswordLayout(wordSet.words, targetWordCount);
+    let layout = buildCrosswordLayout(wordSet.words, targetWordCount);
+
+    // Pengaman: bila hasil AI gagal menyambungkan minimal 4 kata, fallback ke paket lokal
+    if (!layout || layout.placed.length < 4) {
+      const fallback = WORD_SETS[(targetLevel - 1) % WORD_SETS.length];
+      currentThemeName = fallback.theme;
+      currentSourceTag = 'Lokal';
+      wheelLetters = shuffleArray(fallback.letters);
+      layout = buildCrosswordLayout(fallback.words, Math.min(fallback.words.length, targetWordCount));
+      wordSet = fallback;
+    }
 
     gridRows = layout.rows;
     gridCols = layout.cols;
@@ -389,7 +573,6 @@ window.GameModules.wordfinder = function (app) {
       };
     });
 
-    // Gabungkan sisa kata populer + daftar bonus sebagai Kata Bonus (+30 skor)
     const placedSet = new Set(
       placedWords.map(function (pw) {
         return pw.word;
@@ -403,7 +586,42 @@ window.GameModules.wordfinder = function (app) {
     computeGeometry();
     app.updateHUD({ level: level, score: score });
     setupToolbar();
-    app.toast('🔤 Lv.' + level + ' • Tema: ' + currentThemeName + ' (' + placedWords.length + ' Kata)');
+
+    const prefix = currentSourceTag === '✨ AI' ? '✨ AI • ' : '🔤 ';
+    app.toast(prefix + 'Lv.' + level + ' Tema: ' + currentThemeName + ' (' + placedWords.length + ' Kata)');
+  }
+
+  async function buildLevel(targetLevel, options) {
+    const opts = options || {};
+    const useAI = opts.forceLocal ? false : Boolean(getApiKey());
+
+    level = targetLevel;
+    app.updateHUD({ level: level, score: score });
+
+    if (useAI) {
+      isGeneratingAI = true;
+      selectedNodeIndices = [];
+      isDragging = false;
+
+      const aiSet = await fetchAIWordSet(targetLevel);
+      isGeneratingAI = false;
+      if (isDestroyed) return;
+
+      if (aiSet) {
+        applyWordSetToBoard(aiSet, targetLevel);
+        return;
+      }
+      // Jika AI gagal / timeout, otomatis lanjut ke paket lokal
+    }
+
+    if (typeof opts.forcedLocalIdx === 'number') {
+      currentSetIndex = ((opts.forcedLocalIdx % WORD_SETS.length) + WORD_SETS.length) % WORD_SETS.length;
+    } else {
+      currentSetIndex = (targetLevel - 1) % WORD_SETS.length;
+    }
+
+    const localSet = Object.assign({}, WORD_SETS[currentSetIndex], { sourceTag: 'Lokal' });
+    applyWordSetToBoard(localSet, targetLevel);
   }
 
   function computeGeometry() {
@@ -464,7 +682,7 @@ window.GameModules.wordfinder = function (app) {
   function getFormedWord() {
     return selectedNodeIndices
       .map(function (idx) {
-        return wheel.nodes[idx].letter;
+        return wheel.nodes[idx] ? wheel.nodes[idx].letter : '';
       })
       .join('');
   }
@@ -574,6 +792,7 @@ window.GameModules.wordfinder = function (app) {
   }
 
   async function requestHintViaQuiz() {
+    if (isGeneratingAI || isAdvancing) return;
     const ok = await app.askQuiz({
       reason: '💡 BUKA 1 HURUF BANTUAN TEKA-TEKI',
       level: level
@@ -609,8 +828,8 @@ window.GameModules.wordfinder = function (app) {
           app.cycleTheme(true);
           buildLevel(level + 1);
         } else {
-          app.toast('Jawaban belum tepat! Struktur TTS diacak ulang untuk latihan.');
-          buildLevel(level, currentSetIndex);
+          app.toast('Jawaban belum tepat! Struktur TTS diacak ulang.');
+          buildLevel(level, { forceLocal: !getApiKey(), forcedLocalIdx: currentSetIndex });
         }
       }, 600);
     }
@@ -631,6 +850,7 @@ window.GameModules.wordfinder = function (app) {
   }
 
   function shuffleWheel() {
+    if (isGeneratingAI) return;
     wheelLetters = shuffleArray(wheelLetters);
     updateWheelNodePositions();
     selectedNodeIndices = [];
@@ -658,7 +878,7 @@ window.GameModules.wordfinder = function (app) {
   }
 
   function onPointerDown(e) {
-    if (isPaused || isAdvancing) return;
+    if (isPaused || isAdvancing || isGeneratingAI) return;
     e.preventDefault();
     const pt = getCanvasCoords(e);
     pointerPos = pt;
@@ -681,7 +901,7 @@ window.GameModules.wordfinder = function (app) {
   }
 
   function onPointerMove(e) {
-    if (!isDragging || isPaused || isAdvancing) return;
+    if (!isDragging || isPaused || isAdvancing || isGeneratingAI) return;
     e.preventDefault();
     const pt = getCanvasCoords(e);
     pointerPos = pt;
@@ -707,7 +927,7 @@ window.GameModules.wordfinder = function (app) {
   }
 
   function onKeyDown(e) {
-    if (isPaused || isAdvancing) return;
+    if (isPaused || isAdvancing || isGeneratingAI) return;
     const key = e.key.toUpperCase();
 
     if (e.key === 'Backspace') {
@@ -744,21 +964,22 @@ window.GameModules.wordfinder = function (app) {
         onClick: requestHintViaQuiz
       },
       {
-        label: '🎲 Tema Random (Soal)',
+        label: '🎲 Tema AI Random (Soal)',
         className: 'primary-tool',
         onClick: async function () {
+          if (isGeneratingAI) return;
           const ok = await app.askQuiz({
-            reason: '🎲 RUBAH TEMA & LEVEL RANDOM BARU',
+            reason: '🎲 GENERATE TEMA & KOSAKATA BARU (UNLIMITED)',
             level: level
           });
           if (isDestroyed) return;
           if (ok) {
             app.cycleTheme(true);
-            let nextIdx = currentSetIndex;
-            while (nextIdx === currentSetIndex && WORD_SETS.length > 1) {
-              nextIdx = Math.floor(Math.random() * WORD_SETS.length);
+            let nextLocalIdx = currentSetIndex;
+            while (nextLocalIdx === currentSetIndex && WORD_SETS.length > 1) {
+              nextLocalIdx = Math.floor(Math.random() * WORD_SETS.length);
             }
-            buildLevel(level, nextIdx);
+            buildLevel(level, { forcedLocalIdx: nextLocalIdx });
           } else {
             app.toast('Jawaban belum tepat!');
           }
@@ -768,8 +989,9 @@ window.GameModules.wordfinder = function (app) {
         label: '⏭ Naik Lv (Soal)',
         className: 'primary-tool',
         onClick: async function () {
+          if (isGeneratingAI) return;
           const ok = await app.askQuiz({
-            reason: '⏭ NAIK KE LEVEL ' + (level + 1),
+            reason: '⏭ NAIK KE LEVEL ' + (level + 1) + ' (AUTO-GENERATE BARU)',
             level: level + 1
           });
           if (isDestroyed) return;
@@ -844,6 +1066,38 @@ window.GameModules.wordfinder = function (app) {
     }
   }
 
+  function drawLoadingOverlay(pal) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 23, 0.78)';
+    ctx.fillRect(0, 0, width, height);
+
+    const cx = width / 2;
+    const cy = height / 2 - 12;
+
+    // Spinner melingkar
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = pal.accent;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22, pulseTime * 5, pulseTime * 5 + Math.PI * 1.3);
+    ctx.stroke();
+
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = '800 12.5px "Plus Jakarta Sans", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('✨ Gemini AI meracik kosakata baru...', cx, cy + 44);
+
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 10.5px "Plus Jakarta Sans", sans-serif';
+    ctx.fillText('Level ' + level + ' • Bahasa Indonesia Populer', cx, cy + 62);
+    ctx.restore();
+  }
+
   function draw() {
     const pal = app.getThemePalette();
 
@@ -853,6 +1107,11 @@ window.GameModules.wordfinder = function (app) {
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
+    if (isGeneratingAI) {
+      drawLoadingOverlay(pal);
+      return;
+    }
+
     const solvedCount = placedWords.filter(function (pw) {
       return pw.solved;
     }).length;
@@ -860,7 +1119,9 @@ window.GameModules.wordfinder = function (app) {
     ctx.font = '800 10.5px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      'TEMA: ' +
+      '[' +
+        currentSourceTag +
+        '] ' +
         currentThemeName.toUpperCase() +
         '  •  KATA: ' +
         solvedCount +
@@ -952,6 +1213,7 @@ window.GameModules.wordfinder = function (app) {
       ctx.beginPath();
       selectedNodeIndices.forEach(function (nIdx, step) {
         const node = wheel.nodes[nIdx];
+        if (!node) return;
         if (step === 0) ctx.moveTo(node.x, node.y);
         else ctx.lineTo(node.x, node.y);
       });
@@ -1049,7 +1311,9 @@ window.GameModules.wordfinder = function (app) {
     ctx = setup.ctx;
     width = setup.width;
     height = setup.height;
-    computeGeometry();
+    if (!isGeneratingAI && placedWords.length > 0) {
+      computeGeometry();
+    }
   }
 
   function start() {
@@ -1061,8 +1325,7 @@ window.GameModules.wordfinder = function (app) {
 
     app.clearTouchControls();
     score = 0;
-    const startLv = typeof app.getSavedLevel === 'function' ? app.getSavedLevel() : 1;
-    buildLevel(startLv);
+    setupToolbar();
 
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
@@ -1074,6 +1337,9 @@ window.GameModules.wordfinder = function (app) {
     isDestroyed = false;
     isAdvancing = false;
     rafId = requestAnimationFrame(loop);
+
+    const startLv = typeof app.getSavedLevel === 'function' ? app.getSavedLevel() : 1;
+    buildLevel(startLv);
   }
 
   function pause() {
